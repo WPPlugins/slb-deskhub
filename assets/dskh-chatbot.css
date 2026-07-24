@@ -1,0 +1,466 @@
+/* ============================================================
+   DeskHub — Unified Floating Action Button + Chat Widget
+   [Your Website]
+   ============================================================ */
+
+/* ── Variables ─────────────────────────────────────────────── */
+:root {
+    --slb-primary:       #1a3a5c;
+    --slb-accent:        #e8a020;
+    --slb-accent-dark:   #c98a10;
+    --slb-header-bg:     #1a3a5c;
+    --slb-user-bg:       #1a3a5c;
+    --slb-user-text:     #ffffff;
+    --slb-bot-bg:        #ffffff;
+    --slb-bot-text:      #1a2533;
+    --slb-border:        #dde4ed;
+    --slb-shadow:        0 8px 32px rgba(26, 58, 92, 0.18);
+    --slb-shadow-sm:     0 2px 8px rgba(26, 58, 92, 0.10);
+    --slb-radius:        16px;
+    --slb-radius-sm:     10px;
+    --slb-font-ui:       -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --slb-widget-width:  360px;
+    --slb-widget-height: 520px;
+    --slb-z:             999990;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   FAB CONTAINER
+   ══════════════════════════════════════════════════════════════ */
+#slb-fab-root {
+    position:       fixed !important;
+    bottom:         24px !important;
+    top:            auto !important;
+    right:          24px !important;
+    left:           auto !important;
+    z-index:        var(--slb-z) !important;
+    display:        flex !important;
+    flex-direction: column-reverse;
+    align-items:    flex-end;
+    gap:            12px;
+    margin:         0 !important;
+    transform:      none !important;
+}
+
+/* ── "Need Help?" label — inside FAB root, beside launcher ─── */
+#slb-fab-need-help {
+    position:      absolute;
+    bottom:        10px;
+    right:         66px;
+    white-space:   nowrap;
+    font-family:   var(--slb-font-ui);
+    font-size:     12px;
+    font-weight:   500;
+    color:         #4a5568;
+    background:    rgba(255,255,255,0.92);
+    padding:       4px 10px;
+    border-radius: 12px;
+    box-shadow:    0 1px 6px rgba(26,58,92,0.12);
+    border:        1px solid #e2e8f0;
+    pointer-events: none;
+    transition:    opacity 0.2s ease;
+}
+
+/* ── Main FAB Button ───────────────────────────────────────── */
+#slb-fab-main {
+    width:           58px;
+    height:          58px;
+    border-radius:   50%;
+    background:      var(--slb-primary);
+    border:          3px solid var(--slb-accent);
+    box-shadow:      var(--slb-shadow);
+    cursor:          pointer;
+    display:         flex;
+    align-items:     center;
+    justify-content: center;
+    transition:      transform 0.2s ease, box-shadow 0.2s ease;
+    outline:         none;
+    overflow:        hidden;
+    padding:         0;
+    flex-shrink:     0;
+    position:        relative;
+}
+
+#slb-fab-main:hover  { transform: scale(1.08); box-shadow: 0 12px 36px rgba(26,58,92,0.28); }
+#slb-fab-main:active { transform: scale(0.96); }
+
+#slb-fab-main svg {
+    width:      26px;
+    height:     26px;
+    fill:       #ffffff;
+    transition: opacity 0.15s ease, transform 0.2s ease;
+    position:   absolute;
+}
+
+#slb-fab-main .slb-fab-icon-main  { opacity: 1; transform: rotate(0deg) scale(1); }
+#slb-fab-main .slb-fab-icon-close { opacity: 0; transform: rotate(-90deg) scale(0.7); }
+#slb-fab-main.slb-fab-open .slb-fab-icon-main  { opacity: 0; transform: rotate(90deg) scale(0.7); }
+#slb-fab-main.slb-fab-open .slb-fab-icon-close { opacity: 1; transform: rotate(0deg) scale(1); }
+
+#slb-fab-main .slb-fab-custom-icon {
+    width:         100%;
+    height:        100%;
+    border-radius: 50%;
+    object-fit:    cover;
+    display:       block;
+    position:      absolute;
+    inset:         0;
+    transition:    opacity 0.15s ease;
+}
+#slb-fab-main.slb-fab-open .slb-fab-custom-icon { opacity: 0; }
+
+#slb-fab-badge {
+    position:      absolute;
+    top:           -3px;
+    right:         -3px;
+    width:         18px;
+    height:        18px;
+    border-radius: 50%;
+    background:    var(--slb-accent);
+    border:        2px solid #fff;
+    display:       none;
+    pointer-events: none;
+}
+#slb-fab-badge.slb-visible { display: block; }
+
+/* ── Action Buttons ────────────────────────────────────────── */
+#slb-fab-actions {
+    position:       absolute;
+    bottom:         70px;
+    right:          0;
+    display:        flex;
+    flex-direction: column-reverse;
+    align-items:    flex-end;
+    gap:            10px;
+    opacity:        0;
+    transform:      translateY(10px);
+    pointer-events: none;
+    transition:     opacity 0.2s ease, transform 0.2s ease;
+}
+
+
+#slb-fab-actions.slb-fab-open {
+    opacity:        1;
+    transform:      translateY(0);
+    pointer-events: all;
+}
+
+.slb-fab-action-item {
+    display:     flex;
+    align-items: center;
+    gap:         10px;
+}
+
+
+.slb-fab-action-item:nth-child(1) { transition-delay: 0.00s; }
+.slb-fab-action-item:nth-child(2) { transition-delay: 0.04s; }
+.slb-fab-action-item:nth-child(3) { transition-delay: 0.08s; }
+.slb-fab-action-item:nth-child(4) { transition-delay: 0.12s; }
+
+.slb-fab-action-label {
+    background:   #ffffff;
+    color:        #1e293b;
+    font-family:  var(--slb-font-ui);
+    font-size:    13px;
+    font-weight:  500;
+    padding:      6px 12px;
+    border-radius: 20px;
+    box-shadow:   0 2px 8px rgba(26,58,92,0.13);
+    white-space:  nowrap;
+    user-select:  none;
+    border:       1px solid #e2e8f0;
+    line-height:  1.3;
+}
+
+.slb-fab-action-btn {
+    width:           44px;
+    height:          44px;
+    border-radius:   50%;
+    border:          none;
+    cursor:          pointer;
+    display:         flex;
+    align-items:     center;
+    justify-content: center;
+    box-shadow:      var(--slb-shadow-sm);
+    flex-shrink:     0;
+    transition:      transform 0.15s ease, box-shadow 0.15s ease;
+    text-decoration: none;
+    outline:         none;
+}
+
+.slb-fab-action-btn:hover  { transform: scale(1.12); box-shadow: 0 4px 16px rgba(26,58,92,0.22); }
+.slb-fab-action-btn:active { transform: scale(0.95); }
+
+.slb-fab-action-btn svg { width: 20px; height: 20px; fill: #ffffff; }
+
+.slb-email-copy-btn {
+    background:    #ffffff;
+    color:         #2563eb;
+    border:        1px solid #2563eb;
+    border-radius: 20px;
+    font-size:     12px;
+    font-weight:   700;
+    padding:       5px 14px;
+    cursor:        pointer;
+    white-space:   nowrap;
+    box-shadow:    0 2px 8px rgba(26,58,92,0.13);
+    line-height:   1.3;
+}
+
+.slb-fab-btn-chat  { background: var(--slb-primary); }
+.slb-fab-btn-sms   { background: #16a34a; }
+.slb-fab-btn-email { background: #2563eb; }
+.slb-fab-btn-faq   { background: #7c3aed; }
+
+/* ══════════════════════════════════════════════════════════════
+   CHAT WINDOW
+   ══════════════════════════════════════════════════════════════ */
+#slb-chat-window {
+    position:       fixed !important;
+    bottom:         96px !important;
+    top:            auto !important;
+    right:          24px !important;
+    left:           auto !important;
+    z-index:        calc(var(--slb-z) + 1);
+    width:          var(--slb-widget-width);
+    height:         var(--slb-widget-height);
+    max-height:     80vh;
+    border-radius:  var(--slb-radius);
+    background:     #ffffff;
+    box-shadow:     var(--slb-shadow);
+    display:        flex;
+    flex-direction: column;
+    overflow:       hidden;
+    border:         1px solid var(--slb-border);
+    opacity:        0;
+    transform:      translateY(16px) scale(0.97);
+    pointer-events: none;
+    transition:     opacity 0.22s ease, transform 0.22s ease;
+    margin:         0 !important;
+}
+
+#slb-chat-window.slb-visible { opacity: 1; transform: translateY(0) scale(1); pointer-events: all; }
+
+/* ── Chat Header ───────────────────────────────────────────── */
+#slb-chat-header {
+    background:  var(--slb-header-bg, var(--slb-primary));
+    padding:     14px 18px;
+    display:     flex;
+    align-items: center;
+    gap:         12px;
+    flex-shrink: 0;
+}
+
+.slb-header-avatar {
+    width:           38px;
+    height:          38px;
+    border-radius:   50%;
+    background:      var(--slb-accent);
+    display:         flex;
+    align-items:     center;
+    justify-content: center;
+    flex-shrink:     0;
+    overflow:        hidden;
+}
+
+.slb-header-avatar svg  { width: 20px; height: 20px; fill: var(--slb-primary); }
+.slb-header-avatar img  { width: 100%; height: 100%; object-fit: cover; display: block; }
+.slb-header-text        { flex: 1; }
+
+#slb-chat-close-btn {
+    width:           32px;
+    height:          32px;
+    border-radius:   50%;
+    background:      rgba(255,255,255,0.15);
+    border:          none;
+    cursor:          pointer;
+    display:         flex;
+    align-items:     center;
+    justify-content: center;
+    flex-shrink:     0;
+    transition:      background 0.15s ease;
+    outline:         none;
+    padding:         0;
+}
+#slb-chat-close-btn:hover { background: rgba(255,255,255,0.28); }
+#slb-chat-close-btn svg   { width: 16px; height: 16px; fill: #ffffff; }
+
+.slb-header-name {
+    font-family:    var(--slb-font-ui);
+    font-size:      14px;
+    font-weight:    600;
+    color:          #ffffff;
+    line-height:    1.2;
+    letter-spacing: 0.01em;
+}
+
+.slb-header-status {
+    font-family: var(--slb-font-ui);
+    font-size:   11px;
+    color:       rgba(255,255,255,0.65);
+    margin-top:  2px;
+}
+
+.slb-header-status::before {
+    content:        '';
+    display:        inline-block;
+    width:          6px;
+    height:         6px;
+    border-radius:  50%;
+    background:     #4ade80;
+    margin-right:   5px;
+    vertical-align: middle;
+}
+
+/* ── Messages ──────────────────────────────────────────────── */
+#slb-chat-messages {
+    flex:            1;
+    overflow-y:      auto;
+    padding:         16px 14px;
+    display:         flex;
+    flex-direction:  column;
+    gap:             10px;
+    background:      #f8fafc;
+    scroll-behavior: smooth;
+}
+
+#slb-chat-messages::-webkit-scrollbar       { width: 4px; }
+#slb-chat-messages::-webkit-scrollbar-track { background: transparent; }
+#slb-chat-messages::-webkit-scrollbar-thumb { background: var(--slb-border); border-radius: 4px; }
+
+.slb-message-row        { display: flex; gap: 8px; max-width: 100%; }
+.slb-message-row.slb-user { flex-direction: row-reverse; }
+
+.slb-message-bubble {
+    max-width:     80%;
+    padding:       10px 13px;
+    border-radius: var(--slb-radius-sm);
+    font-family:   var(--slb-font-ui);
+    font-size:     13.5px;
+    line-height:   1.5;
+}
+
+.slb-message-row.slb-bot .slb-message-bubble {
+    background:               var(--slb-bot-bg);
+    color:                    var(--slb-bot-text);
+    border:                   1px solid var(--slb-border);
+    border-bottom-left-radius: 3px;
+    box-shadow:               var(--slb-shadow-sm);
+}
+
+.slb-message-row.slb-user .slb-message-bubble {
+    background:                var(--slb-user-bg);
+    color:                     var(--slb-user-text);
+    border-bottom-right-radius: 3px;
+}
+
+/* ── Typing ────────────────────────────────────────────────── */
+.slb-typing-indicator        { display: flex; gap: 4px; padding: 12px 14px; align-items: center; }
+.slb-typing-indicator span   { width: 6px; height: 6px; border-radius: 50%; background: var(--slb-border); display: inline-block; animation: slb-bounce 1.2s infinite ease-in-out; }
+.slb-typing-indicator span:nth-child(2) { animation-delay: 0.18s; }
+.slb-typing-indicator span:nth-child(3) { animation-delay: 0.36s; }
+
+@keyframes slb-bounce {
+    0%, 60%, 100% { transform: translateY(0);    background: var(--slb-border); }
+    30%            { transform: translateY(-5px); background: var(--slb-primary); }
+}
+
+/* ── Intro Message ─────────────────────────────────────────── */
+.slb-intro-message {
+    background:    linear-gradient(135deg, #eef4fb 0%, #f8fafc 100%);
+    border:        1px solid var(--slb-border);
+    border-radius: var(--slb-radius-sm);
+    padding:       12px 14px;
+    font-family:   var(--slb-font-ui);
+    font-size:     13px;
+    color:         #4a5568;
+    line-height:   1.55;
+}
+
+.slb-intro-message strong {
+    display:       block;
+    color:         var(--slb-primary);
+    font-size:     13.5px;
+    margin-bottom: 4px;
+}
+
+/* ── Input Area ────────────────────────────────────────────── */
+#slb-chat-input-area {
+    display:     flex;
+    gap:         8px;
+    padding:     12px 14px;
+    border-top:  1px solid var(--slb-border);
+    background:  #ffffff;
+    flex-shrink: 0;
+}
+
+#slb-chat-input {
+    flex:          1;
+    padding:       9px 13px;
+    border:        1px solid var(--slb-border);
+    border-radius: 22px;
+    font-family:   var(--slb-font-ui);
+    font-size:     13.5px;
+    color:         var(--slb-bot-text);
+    background:    #f8fafc;
+    resize:        none;
+    min-height:    40px;
+    max-height:    100px;
+    line-height:   1.45;
+    outline:       none;
+    transition:    border-color 0.15s ease;
+}
+
+#slb-chat-input:focus        { border-color: var(--slb-primary); background: #ffffff; }
+#slb-chat-input::placeholder { color: #a0aec0; }
+
+#slb-chat-send {
+    width:           72px;
+    height:          40px;
+    border-radius:   10px;
+    background:      var(--slb-primary);
+    border:          none;
+    cursor:          pointer;
+    display:         flex;
+    align-items:     center;
+    justify-content: center;
+    flex-shrink:     0;
+    transition:      background 0.15s ease, transform 0.12s ease;
+    outline:         none;
+    align-self:      flex-end;
+    padding:         0 12px;
+    font-family:     var(--slb-font-ui);
+    font-size:       13px;
+    font-weight:     600;
+    color:           #ffffff;
+    letter-spacing:  0.01em;
+}
+
+#slb-chat-send:hover:not(:disabled)  { background: var(--slb-accent-dark); }
+#slb-chat-send:active:not(:disabled) { transform: scale(0.92); }
+#slb-chat-send:disabled              { background: var(--slb-border); cursor: not-allowed; }
+
+/* ── Footer ────────────────────────────────────────────────── */
+#slb-chat-footer-note {
+    text-align:  center;
+    font-family: var(--slb-font-ui);
+    font-size:   12.5px;
+    color:       #64748b;
+    padding:     6px 14px 10px;
+    background:  #ffffff;
+}
+
+/* ── Mobile ────────────────────────────────────────────────── */
+@media (max-width: 420px) {
+    :root { --slb-widget-width: calc(100vw - 24px); }
+
+    #slb-chat-window {
+        right:  12px !important;
+        bottom: 90px !important;
+        left:   12px !important;
+        top:    auto !important;
+        width:  auto;
+    }
+
+    #slb-fab-root { right: 16px !important; bottom: 16px !important; top: auto !important; }
+}
