@@ -3,7 +3,7 @@ Contributors: spartanlogicbuilders
 Tags: ai chatbot, sms contact, contact widget, faq page
 Requires at least: 6.0
 Tested up to: 7.0
-Stable tag: 3.1.2
+Stable tag: 3.2.0
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -188,6 +188,9 @@ Used for the Reporting page usage charts.
 * License: MIT — https://github.com/chartjs/Chart.js/blob/master/LICENSE.md
 
 == Changelog ==
+
+= 3.2.0 =
+Phase 2 Free release: Pro feature badges now visible in Settings so Free users can see what's available in DeskHub Pro. Free/Pro comparison matrix added to the Help page. "Pro Coming Soon" placeholder replaced by individual feature badges with descriptions.
 
 = 3.1.2 =
 WP.org compliance: corrected transient key prefix from slb_session_count_ to dskh_session_count_; stripped backend implementations of Pro-only features (AI model selection, response styles, conversation memory, report frequency, log retention) from Free build so no Pro infrastructure is present in the Free zip; removed empty Google Sheets class stub from Free zip; neutralized conflict guard admin notice wording.

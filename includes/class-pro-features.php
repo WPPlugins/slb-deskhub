@@ -25,7 +25,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // ── Phase flag — change to 2 when releasing alongside Pro ─────────────────
-define( 'DSKH_FREE_PHASE', 1 );
+define( 'DSKH_FREE_PHASE', 2 );
 
 class DSKH_Pro_Features {
 

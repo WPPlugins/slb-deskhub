@@ -3,7 +3,7 @@
  * Plugin Name: DeskHub – All-in-One Contact Widget (AI Chatbot, SMS, Email, FAQ)
  * Plugin URI:  https://spartanlogicbuilders.com/slb-deskhub/
  * Description: Easy SMS, Email & contact widget with an AI-ready knowledge base. Free local FAQ matching — add your own Anthropic key to enable AI chat responses. No platform fees.
- * Version:     3.1.2
+ * Version:     3.2.0
  * Author:      Spartan Logic Builders
  * Author URI:  https://spartanlogicbuilders.com
  * License:     GPL v2 or later
@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-defined( 'DSKH_VERSION'    ) || define( 'DSKH_VERSION',    '3.1.2' );
+defined( 'DSKH_VERSION'    ) || define( 'DSKH_VERSION',    '3.2.0' );
 defined( 'DSKH_PLUGIN_DIR' ) || define( 'DSKH_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'DSKH_PLUGIN_URL' ) || define( 'DSKH_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 defined( 'DSKH_NONCE'      ) || define( 'DSKH_NONCE',      'dskh_nonce' );
