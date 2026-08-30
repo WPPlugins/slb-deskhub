@@ -287,6 +287,10 @@
     function bindEvents() {
         fabMain.addEventListener('click', toggleFab);
 
+        // "Need Help?" bubble — same action as clicking the FAB itself
+        const needHelp = document.getElementById('slb-fab-need-help');
+        if (needHelp) needHelp.addEventListener('click', toggleFab);
+
         // Chat action button (not a link)
         const chatBtn = document.querySelector('.slb-fab-action-btn[data-action="chat"]');
         if (chatBtn) chatBtn.addEventListener('click', function () { openChat(); });

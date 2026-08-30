@@ -2,8 +2,8 @@
 Contributors: spartanlogicbuilders
 Tags: ai chatbot, sms contact, contact widget, faq page
 Requires at least: 6.0
-Tested up to: 7.0
-Stable tag: 3.2.0
+Tested up to: 7.1
+Stable tag: 3.2.1
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -188,6 +188,9 @@ Used for the Reporting page usage charts.
 * License: MIT — https://github.com/chartjs/Chart.js/blob/master/LICENSE.md
 
 == Changelog ==
+
+= 3.2.1 =
+The "Need Help?" label next to the contact launcher is now clickable, opening the same contact options as the button itself. Tested up to WordPress 7.1.
 
 = 3.2.0 =
 Phase 2 Free release: Pro feature badges now visible in Settings so Free users can see what's available in DeskHub Pro. Free/Pro comparison matrix added to the Help page. "Pro Coming Soon" placeholder replaced by individual feature badges with descriptions.
