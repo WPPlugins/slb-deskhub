@@ -50,7 +50,8 @@ class DSKH_Settings {
             'icon_padding'         => '12',
 
             // Chatbot model & behaviour
-            'chatbot_model'        => 'auto',   // 'auto' = latest Haiku; 'sonnet' = latest Sonnet
+            'ai_provider'          => 'anthropic', // anthropic | openai | gemini
+            'chatbot_model'        => 'auto',   // tier: auto = fast, sonnet = higher quality, opus = best
             'max_tokens'           => '512',
             'history_turns'        => '4',
 
@@ -77,6 +78,15 @@ class DSKH_Settings {
 
             // Response style — controls max_tokens as % of ceiling
             'response_style'           => 'balanced',  // short|concise|balanced|detailed|professor
+
+
+            // Send this to our team
+            'escalation_enabled'          => '0',
+            'escalation_trigger_fallback' => '1',
+            'escalation_trigger_keyword'  => '1',
+            'escalation_channels'         => 'email',
+            'escalation_notify_email'     => '',
+            'escalation_auto_reply'       => 'We will reply within 24 hours.',
 
 
             // KB-only mode — bypass Claude API, answer from FAQs only
@@ -116,7 +126,13 @@ class DSKH_Settings {
                 'fab_show_chat',
                 'rate_limit_enabled',
                 'report_enabled',
+                'escalation_enabled',
+                'escalation_trigger_fallback',
+                'escalation_trigger_keyword',
                 'kb_only_mode'                  => $data[ $key ] ? '1' : '0',
+
+                'ai_provider'                  => isset( DSKH_AI::PROVIDERS[ $data[ $key ] ] ) ? $data[ $key ] : 'anthropic',
+
 
 
                 'widget_icon_id'               => absint( $data[ $key ] ),
@@ -143,6 +159,11 @@ class DSKH_Settings {
                 'response_style'               => in_array( $data[ $key ], [ 'concise', 'balanced' ], true )
                                                     ? $data[ $key ] : 'balanced',
 
+
+                'escalation_channels'          => implode( ',', array_filter(
+                                                    array_map( 'trim', explode( ',', $data[ $key ] ) ),
+                                                    fn( $v ) => in_array( $v, [ 'email', 'sms', 'phone' ], true )
+                                                ) ) ?: 'email',
 
                 'report_fields'                => sanitize_text_field( $data[ $key ] ),
 
@@ -179,28 +200,28 @@ class DSKH_Settings {
         return [ 'manage_options', 'manage_woocommerce', 'edit_others_posts', 'publish_posts' ];
     }
 
-    // ── Anthropic API key ──────────────────────────────────────────────────
+    // ── AI provider API keys ───────────────────────────────────────────────
+    // An empty $provider means the one currently selected.
 
-    public static function get_anthropic_api_key(): string {
-        if ( defined( 'DSKH_ANTHROPIC_API_KEY' ) && DSKH_ANTHROPIC_API_KEY ) {
-            return DSKH_ANTHROPIC_API_KEY;
+    public static function get_ai_api_key( string $provider = '' ): string {
+        if ( self::ai_key_via_config( $provider ) ) {
+            return (string) constant( DSKH_AI::info( $provider )['constant'] );
         }
-        $stored = get_option( 'dskh_anthropic_key_enc', '' );
+        $stored = get_option( DSKH_AI::info( $provider )['key_option'], '' );
         return $stored ? DSKH_Crypto::decrypt( (string) $stored ) : '';
     }
 
-    public static function save_anthropic_api_key( string $raw_key ): bool {
-        $encrypted = DSKH_Crypto::encrypt( $raw_key );
-        return update_option( 'dskh_anthropic_key_enc', $encrypted );
+    public static function save_ai_api_key( string $provider, string $raw_key ): bool {
+        return update_option( DSKH_AI::info( $provider )['key_option'], DSKH_Crypto::encrypt( $raw_key ) );
     }
 
-    public static function anthropic_key_is_set(): bool {
-        if ( defined( 'DSKH_ANTHROPIC_API_KEY' ) && DSKH_ANTHROPIC_API_KEY ) return true;
-        return ! empty( get_option( 'dskh_anthropic_key_enc', '' ) );
+    public static function ai_key_is_set( string $provider = '' ): bool {
+        return self::ai_key_via_config( $provider ) || ! empty( get_option( DSKH_AI::info( $provider )['key_option'], '' ) );
     }
 
-    public static function anthropic_key_via_config(): bool {
-        return defined( 'DSKH_ANTHROPIC_API_KEY' ) && (bool) DSKH_ANTHROPIC_API_KEY;
+    public static function ai_key_via_config( string $provider = '' ): bool {
+        $constant = DSKH_AI::info( $provider )['constant'];
+        return defined( $constant ) && (bool) constant( $constant );
     }
 
     // ── reCAPTCHA secret key ───────────────────────────────────────────────
@@ -253,7 +274,7 @@ class DSKH_Settings {
     public static function get_resolved_model(): string {
         $setting = self::get( 'chatbot_model', 'auto' );
         return match( $setting ) {
-            default  => 'claude-haiku-4-5-20251001',
+            default  => DSKH_Models::get( 'auto' )['id'],
         };
     }
 }

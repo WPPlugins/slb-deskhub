@@ -626,10 +626,10 @@ ob_start();
     </div>
     <?php endif; ?>
 
-    <?php if ( ! DSKH_Settings::anthropic_key_is_set() ): ?>
+    <?php if ( ! DSKH_Settings::ai_key_is_set() ): ?>
     <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;background:#fef2f2;border:1px solid #fecaca;border-radius:10px;margin-bottom:20px;font-size:13px;color:#991b1b;">
         <span style="font-size:18px;flex-shrink:0;">🔑</span>
-        <span>No Anthropic API key configured — the chatbot won't respond until you add one.</span>
+        <span>No AI provider key configured — the chatbot won't respond until you add one.</span>
         <a href="<?php echo esc_url( admin_url( 'admin.php?page=dskh-hub&tab=security' ) ); ?>" style="margin-left:auto;white-space:nowrap;font-weight:600;color:#dc2626;">Add Key →</a>
     </div>
     <?php endif; ?>
@@ -722,6 +722,8 @@ ob_start();
 
             <!-- ── API Payload Card ─────────────────────────────────────── -->
 
+            <!-- ── Live Site Content Card ───────────────────────────────── -->
+
             </div><!-- .slb-accordion -->
         </div>
 
@@ -747,6 +749,18 @@ ob_start();
                             <div class="slb-score-bar-fill" id="slb-score-bar" style="width:<?php echo esc_attr( $score_data['score'] ); ?>%"></div>
                         </div>
                     </div>
+                    <?php $ans = $score_data['answered']; ?>
+                    <div id="slb-answered-rate" style="margin-top:12px;font-size:12px;opacity:0.9;">
+                        <?php if ( $ans['total'] > 0 ) : ?>
+                            Real chats, last <?php echo (int) $ans['days']; ?> days: <strong><?php echo (int) $ans['pct']; ?>% answered</strong> of <?php echo (int) $ans['total']; ?>
+                        <?php else : ?>
+                            Real chats, last <?php echo (int) $ans['days']; ?> days: none yet
+                        <?php endif; ?>
+                        &nbsp;·&nbsp; <a href="<?php echo esc_url( admin_url( 'admin.php?page=dskh-reporting' ) ); ?>" style="color:inherit;">see gaps</a>
+                    </div>
+                    <?php if ( ! empty( $score_data['live'] ) ) : ?>
+                    <div style="margin-top:4px;font-size:11px;opacity:0.75;">Scored for training data + live site content</div>
+                    <?php endif; ?>
                 </div>
 
                 <div class="slb-section-scores" id="slb-section-scores">
@@ -766,7 +780,8 @@ ob_start();
                     $token_est        = $score_data['token_estimate'];
                     $token_trim_active = ! empty( $score_data['token_trim_active'] );
                     $token_full_est   = $score_data['token_full_est'] ?? $token_est;
-                    $token_pct        = min( round( ( $token_est / 4000 ) * 100 ), 100 );
+                    $token_target     = (int) ( $score_data['token_target'] ?? 4000 );
+                    $token_pct        = min( round( ( $token_est / $token_target ) * 100 ), 100 );
                     $token_color      = $token_pct < 60 ? '#16a34a' : ( $token_pct < 90 ? '#d97706' : '#dc2626' );
                 ?>
                 <div class="slb-token-meter">
@@ -781,7 +796,7 @@ ob_start();
                         </div>
                         <div style="font-size:11px;color:#16a34a;margin-top:3px;" id="slb-token-trim-note">✓ API Payload active — sending trimmed version</div>
                     <?php else: ?>
-                        <div class="slb-token-count" id="slb-token-count">~<?php echo number_format( $token_est ); ?> tokens &nbsp;·&nbsp; 4,000 target max</div>
+                        <div class="slb-token-count" id="slb-token-count">~<?php echo number_format( $token_est ); ?> tokens &nbsp;·&nbsp; <?php echo esc_html( number_format( $token_target ) ); ?> target max</div>
                     <?php endif; ?>
                     <?php if ( ! empty( $score_data['token_warning'] ) ): ?>
                         <div class="slb-token-warning" id="slb-token-warning">⚠ <?php echo esc_html( $score_data['token_warning'] ); ?></div>
@@ -954,11 +969,11 @@ ob_start();
 <div class="slb-modal-overlay" id="slb-review-modal">
     <div class="slb-modal">
         <div class="slb-modal-header">
-            <span class="slb-modal-title">✨ Claude's Knowledge Base Review</span>
+            <span class="slb-modal-title">✨ AI Knowledge Base Review</span>
             <button class="slb-modal-close" onclick="slbTraining.closeModal('slb-review-modal')">×</button>
         </div>
         <div class="slb-modal-body" id="slb-review-content">
-            <div class="slb-modal-loading"><div class="slb-modal-spinner"></div>Sending to Claude for review…<br><small style="color:#94a3b8;margin-top:8px;display:block">This may take 10–15 seconds</small></div>
+            <div class="slb-modal-loading"><div class="slb-modal-spinner"></div>Sending to the AI for review…<br><small style="color:#94a3b8;margin-top:8px;display:block">This may take 10–15 seconds</small></div>
         </div>
     </div>
 </div>
@@ -1057,7 +1072,7 @@ const slbTraining = (function() {
     }
 
     function jumpToSection(key) {
-        const card = document.querySelector('.slb-card[data-key="' + key + '"]');
+        const card = key === 'live' ? document.getElementById('slb-live-card') : document.querySelector('.slb-card[data-key="' + key + '"]');
         if (!card) return;
         card.classList.add('slb-card-open');
         setTimeout(function() { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
@@ -1200,6 +1215,11 @@ const slbTraining = (function() {
                 const barEl   = document.getElementById('slb-score-bar');
                 const gradeEl = document.getElementById('slb-score-grade');
                 if (numEl)   numEl.textContent   = s.score;
+                const ansEl = document.getElementById('slb-answered-rate');
+                if (ansEl && s.answered) {
+                    const strong = ansEl.querySelector('strong');
+                    if (strong && s.answered.total) strong.textContent = s.answered.pct + '% answered';
+                }
                 if (barEl)   barEl.style.width   = s.score + '%';
                 if (gradeEl) {
                     gradeEl.textContent = s.grade;
@@ -1224,7 +1244,8 @@ const slbTraining = (function() {
                 const tokenEst    = s.token_estimate || 0;
                 const tokenActive = !! s.token_trim_active;
                 const tokenFullEst = s.token_full_est || tokenEst;
-                const tokenPct    = Math.min(Math.round((tokenEst / 4000) * 100), 100);
+                const tokenTarget = s.token_target || 4000;
+                const tokenPct    = Math.min(Math.round((tokenEst / tokenTarget) * 100), 100);
                 const tokenColor  = tokenPct < 60 ? '#16a34a' : (tokenPct < 90 ? '#d97706' : '#dc2626');
                 const tokenBar    = document.getElementById('slb-token-bar');
                 const tokenCount  = document.getElementById('slb-token-count');
@@ -1235,7 +1256,7 @@ const slbTraining = (function() {
                     if (tokenActive) {
                         tokenCount.innerHTML = '~' + tokenEst.toLocaleString() + ' tokens (trimmed) &nbsp;·&nbsp; <span style="color:#9ca3af;text-decoration:line-through">~' + tokenFullEst.toLocaleString() + '</span> full';
                     } else {
-                        tokenCount.textContent = '~' + tokenEst.toLocaleString() + ' tokens · 4,000 target max';
+                        tokenCount.textContent = '~' + tokenEst.toLocaleString() + ' tokens · ' + tokenTarget.toLocaleString() + ' target max';
                     }
                 }
                 if (tokenNote) tokenNote.style.display = tokenActive ? 'block' : 'none';
@@ -1305,6 +1326,7 @@ const slbTraining = (function() {
     }
 
     // ── API Trim ──────────────────────────────────────────────
+
 
     // ── Export Training Data ───────────────────────────────────
     function exportTraining(btn) {

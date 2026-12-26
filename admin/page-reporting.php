@@ -539,6 +539,117 @@ $report_enabled   = ( $settings['report_enabled'] ?? '0' ) === '1';
 </div><!-- /card usage -->
 
 
+<!-- ══════════════════════════════════════════════════════════════════════════
+     Card 2: Captured Leads (collapsible, default closed)
+     ══════════════════════════════════════════════════════════════════════════ -->
+<div class="lf-section-card lf-collapsed" id="lf-card-leads">
+    <div class="lf-section-summary" onclick="slbReport.toggleCard('lf-card-leads')">
+        <span class="lf-section-arrow">▶</span>
+        📋 Captured Leads
+        <span class="lf-section-count"><?php echo (int) $lead_count; ?> lead<?php echo $lead_count !== 1 ? 's' : ''; ?></span>
+    </div>
+    <div class="lf-section-body">
+
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:13px;color:#475569;font-weight:500;"><?php echo (int) $lead_count; ?> active lead<?php echo $lead_count !== 1 ? 's' : ''; ?></span>
+            </div>
+            <?php if ( $lead_count > 0 && $export_url ): ?>
+            <a href="<?php echo esc_url( $export_url ); ?>" style="display:inline-flex;align-items:center;gap:6px;padding:6px 14px;background:#1a3a5c;color:#fff;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none;">⬇️ Download CSV</a>
+            <?php endif; ?>
+        </div>
+
+        <?php if ( empty( $recent_leads ) ): ?>
+        <p style="font-size:13px;color:#94a3b8;margin:0;">No contacts yet. Turn on Send to Our Team in Settings → Contact Channels to start collecting.</p>
+        <?php else: ?>
+        <div style="overflow-x:auto;">
+        <table class="lf-rpt-table" id="lf-leads-table">
+            <thead><tr>
+                <th>Name</th>
+                <th>Contact</th>
+                <th>Message</th>
+                <th>Page</th>
+                <th>Date</th>
+                <th style="width:240px;">Actions</th>
+            </tr></thead>
+            <tbody>
+                <?php foreach ( $recent_leads as $lead ): ?>
+                <tr id="lf-lead-row-<?php echo (int) $lead['id']; ?>">
+                    <td><?php echo esc_html( $lead['name'] ); ?></td>
+                    <td><?php echo esc_html( implode( ' / ', array_filter( [ $lead['email'], $lead['phone'] ] ) ) ); ?></td>
+                    <td style="max-width:320px;">
+                        <?php echo nl2br( esc_html( $lead['message'] ?? '' ) ); ?>
+                        <?php if ( ! empty( $lead['transcript'] ) ) : ?>
+                        <details style="font-size:12px;color:#64748b;"><summary style="cursor:pointer;">Chat transcript</summary><?php echo nl2br( esc_html( $lead['transcript'] ) ); ?></details>
+                        <?php endif; ?>
+                    </td>
+                    <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#94a3b8;font-size:12px;"><?php echo esc_html( $lead['page_url'] ); ?></td>
+                    <td style="color:#94a3b8;font-size:12px;white-space:nowrap;"><?php echo esc_html( date_i18n( get_option( 'date_format' ) . ' H:i', strtotime( $lead['created_at'] ) ) ); ?></td>
+                    <td>
+                        <div class="lf-lead-actions">
+                            <button class="lf-btn-delete" onclick="slbLeads.delete(<?php echo (int) $lead['id']; ?>, this)" title="Permanently delete this lead">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+        </div>
+        <?php endif; ?>
+
+    </div><!-- /lf-section-body leads -->
+</div><!-- /card leads -->
+
+<?php wp_register_script( 'dskh-reporting-leads-js', false, [], DSKH_VERSION, false ); ob_start(); ?>
+var slbLeadsNonce = '<?php echo esc_js( $leads_nonce ); ?>';
+var slbLeadsAjax  = '<?php echo esc_js( admin_url( 'admin-ajax.php' ) ); ?>';
+
+var slbLeads = {
+    _fadeRow: function(id) {
+        var row = document.getElementById('lf-lead-row-' + id);
+        if (row) {
+            row.style.transition = 'opacity .3s';
+            row.style.opacity = '0';
+            setTimeout(function(){ row.remove(); }, 310);
+        }
+    },
+    _post: function(action, id, btn, label, extraData, cb) {
+        btn.disabled = true;
+        btn.textContent = '…';
+        var fd = new FormData();
+        fd.append('action', action);
+        fd.append('id', id);
+        fd.append('nonce', slbLeadsNonce);
+        if (extraData) {
+            Object.keys(extraData).forEach(function(k){ fd.append(k, extraData[k]); });
+        }
+        fetch(slbLeadsAjax, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r){ return r.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    cb(id, data.data);
+                } else {
+                    btn.disabled = false;
+                    btn.textContent = label;
+                    alert('Error: ' + (data.data || 'Unknown error'));
+                }
+            })
+            .catch(function() {
+                btn.disabled = false;
+                btn.textContent = label;
+                alert('Request failed.');
+            });
+    },
+    delete: function(id, btn) {
+        if (!confirm('Permanently delete this lead? This cannot be undone.')) return;
+        var self = this;
+        this._post('dskh_delete_lead', id, btn, 'Delete', null, function(id) {
+            self._fadeRow(id);
+        });
+    }
+};
+<?php wp_add_inline_script( 'dskh-reporting-leads-js', ob_get_clean() ); wp_print_scripts( 'dskh-reporting-leads-js' ); ?>
+
 <?php wp_register_script( 'dskh-reporting-js', false, [], DSKH_VERSION, false ); ob_start(); ?>
 var slbRunTodayNonce = '<?php echo esc_js( $run_today_nonce ); ?>';
 var slbReportAjax    = '<?php echo esc_js( admin_url( 'admin-ajax.php' ) ); ?>';

@@ -128,8 +128,33 @@ class DSKH_Training_Data_Port {
         if ( ! isset( $data['sections'] ) ) {
             $errors[] = 'Sections data missing.';
         }
+        if ( empty( $errors ) && ! self::has_valid_shape( $data ) ) {
+            $errors[] = 'This file is damaged or was edited incorrectly: every section and FAQ must be plain text.';
+        }
 
         return [ 'valid' => empty( $errors ), 'errors' => $errors ];
+    }
+
+    // trim() and array_filter() throw on the wrong type, so reject malformed files before preview or import.
+    private static function has_valid_shape( array $data ): bool {
+        $is_text = fn( $v ) => $v === null || is_scalar( $v );
+
+        foreach ( [ 'version', 'site_url', 'exported_at', 'api_trim' ] as $key ) {
+            if ( ! $is_text( $data[ $key ] ?? null ) ) return false;
+        }
+        if ( ! is_array( $data['sections'] ) || ! is_array( $data['faqs'] ?? [] ) ) return false;
+
+        $is_v2 = isset( $data['sections'][0]['key'] );
+        foreach ( $data['sections'] as $section ) {
+            if ( $is_v2 !== is_array( $section ) ) return false;
+            foreach ( (array) $section as $value ) {
+                if ( ! $is_text( $value ) ) return false;
+            }
+        }
+        foreach ( $data['faqs'] ?? [] as $faq ) {
+            if ( ! is_array( $faq ) || ! $is_text( $faq['q'] ?? null ) || ! $is_text( $faq['a'] ?? null ) ) return false;
+        }
+        return true;
     }
 
     private static function build_preview( array $data ): array {

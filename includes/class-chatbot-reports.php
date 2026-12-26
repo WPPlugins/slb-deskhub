@@ -40,7 +40,7 @@ class DSKH_Reports {
             return;
         }
 
-        $freq      = DSKH_Settings::get( 'report_frequency', 'weekly' );
+        $freq      = self::report_frequency();
         $wp_freq   = self::freq_to_recurrence( $freq );
         $scheduled = wp_next_scheduled( 'dskh_report_cron' );
 
@@ -50,16 +50,33 @@ class DSKH_Reports {
             $same_freq = wp_get_schedule( 'dskh_report_cron' ) === $wp_freq;
             $sched_dt  = ( new DateTime( '@' . $scheduled ) )->setTimezone( wp_timezone() );
             $same_time = $sched_dt->format( 'H:i' ) === $time;
-            if ( $same_freq && $same_time ) return;
+            // The day check also moves events that were scheduled on the wrong weekday, or that drifted off the 1st.
+            if ( $same_freq && $same_time && self::is_report_day( $freq, $sched_dt ) ) return;
             wp_clear_scheduled_hook( 'dskh_report_cron' );
         }
 
-        $tz       = wp_timezone();
-        $now      = new DateTime( 'now', $tz );
-        $today_dt = new DateTime( $now->format( 'Y-m-d' ) . ' ' . $time, $tz );
-        $first_dt = $today_dt > $now ? $today_dt
-                  : new DateTime( ( clone $now )->modify( '+1 day' )->format( 'Y-m-d' ) . ' ' . $time, $tz );
+        $first_dt = self::next_report_run( $freq, $time, new DateTime( 'now', wp_timezone() ) );
         wp_schedule_event( $first_dt->getTimestamp(), $wp_freq, 'dskh_report_cron' );
+    }
+
+    private static function report_frequency(): string {
+        $freq    = DSKH_Settings::get( 'report_frequency', 'weekly' );
+        $allowed = [ 'weekly' ];
+        return in_array( $freq, $allowed, true ) ? $freq : 'weekly';
+    }
+
+    private static function is_report_day( string $freq, DateTime $day ): bool {
+        return match ( $freq ) {
+            default   => $day->format( 'N' ) === '1',
+        };
+    }
+
+    private static function next_report_run( string $freq, string $time, DateTime $now ): DateTime {
+        $run = new DateTime( $now->format( 'Y-m-d' ) . ' ' . $time, $now->getTimezone() );
+        while ( $run <= $now || ! self::is_report_day( $freq, $run ) ) {
+            $run->modify( '+1 day' );
+        }
+        return $run;
     }
 
     // ── Sheets cron scheduling ────────────────────────────────────────────
@@ -76,16 +93,8 @@ class DSKH_Reports {
     public static function run_email(): void {
         if ( DSKH_Settings::get( 'report_enabled', '0' ) !== '1' ) return;
 
-        $freq = DSKH_Settings::get( 'report_frequency', 'weekly' );
-        $dow  = (int) current_time( 'N' );
-        $dom  = (int) current_time( 'j' );
-
-        $should_send = match ( $freq ) {
-            'weekly'  => $dow === 1,
-            default   => false,
-        };
-
-        if ( ! $should_send ) return;
+        // Scheduled for the right day, so send even if WP-Cron runs late (low-traffic sites).
+        $freq = self::report_frequency();
 
         [ $since, $until ] = self::get_report_range( $freq );
 
@@ -157,12 +166,13 @@ class DSKH_Reports {
 
         switch ( $freq ) {
             case 'weekly':
-                $until = $now->format( 'Y-m-d' ) . ' 00:00:00';
-                $since = ( clone $now )->modify( '-7 days' )->format( 'Y-m-d' ) . ' 00:00:00';
+                $monday = ( clone $now )->modify( 'monday this week' );
+                $until  = $monday->format( 'Y-m-d' ) . ' 00:00:00';
+                $since  = ( clone $monday )->modify( '-7 days' )->format( 'Y-m-d' ) . ' 00:00:00';
                 break;
             default:
                 $until = $now->format( 'Y-m' ) . '-01 00:00:00';
-                $since = ( clone $now )->modify( '-1 month' )->format( 'Y-m' ) . '-01 00:00:00';
+                $since = ( clone $now )->modify( 'first day of last month' )->format( 'Y-m' ) . '-01 00:00:00';
                 break;
         }
 
@@ -368,9 +378,7 @@ class DSKH_Reports {
 
         $to = DSKH_Settings::get( 'report_email', '' );
         if ( $to ) {
-            add_filter( 'wp_mail_content_type', fn() => 'text/html' );
-            wp_mail( $to, $subject, $html );
-            remove_filter( 'wp_mail_content_type', fn() => 'text/html' );
+            wp_mail( $to, $subject, $html, [ 'Content-Type: text/html; charset=UTF-8' ] );
         }
 
     }

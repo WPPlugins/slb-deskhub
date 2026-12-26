@@ -9,9 +9,10 @@ $nonce            = wp_create_nonce( 'dskh_settings_nonce' );
 $_training_nonce  = wp_create_nonce( 'dskh_training_nonce' );
 $ajax_url         = admin_url( 'admin-ajax.php' );
 
-// Anthropic API key state
-$api_key_via_config = DSKH_Settings::anthropic_key_via_config();
-$api_key_is_set     = DSKH_Settings::anthropic_key_is_set();
+// AI provider + key state
+$ai_provider    = DSKH_AI::current();
+$ai             = DSKH_AI::info();
+$api_key_is_set = DSKH_Settings::ai_key_is_set();
 // Google Sheets JSON state
 
 // Wizard / health dashboard state
@@ -916,7 +917,7 @@ ob_start();
                             <input type="radio" name="slb-onboard-mode" id="slb-onboard-mode-ai" value="ai" <?php checked( ($settings['kb_only_mode'] ?? '0'), '0' ); ?> onchange="slbSettings.onboardModeChange()">
                             <div>
                                 <div style="font-weight:700;color:#1a3a5c;font-size:14px;">🤖 AI-Powered <span style="background:#e8f5e9;color:#2e7d32;font-size:10px;font-weight:700;padding:2px 6px;border-radius:8px;margin-left:6px;">Recommended</span></div>
-                                <div style="font-size:13px;color:#64748b;margin-top:4px;">Your chatbot uses Claude AI to understand questions and answer intelligently from your business content. Typical cost: $0.50–$3/month.</div>
+                                <div style="font-size:13px;color:#64748b;margin-top:4px;">Your chatbot uses Claude, ChatGPT or Gemini to understand questions and answer intelligently from your business content. Typical cost: $0.50–$3/month.</div>
                             </div>
                         </label>
                         <label style="cursor:pointer;padding:16px;border:2px solid <?php echo ($settings['kb_only_mode'] ?? '0') === '1' ? '#1a3a5c' : '#e2e8f0'; ?>;border-radius:10px;display:flex;gap:14px;align-items:flex-start;" id="slb-onboard-kb-card">
@@ -929,13 +930,22 @@ ob_start();
                     </div>
                     <div id="slb-onboard-api-key-section" style="<?php echo ($settings['kb_only_mode'] ?? '0') === '1' ? 'display:none;' : ''; ?>">
                         <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px;margin-bottom:16px;">
-                            <div style="font-weight:600;font-size:13px;color:#1a3a5c;margin-bottom:8px;">Anthropic API Key</div>
-                            <?php if ( $api_key_is_set ): ?>
-                            <div style="color:#16a34a;font-size:13px;">✓ API key already saved — you're ready to continue.</div>
-                            <?php else: ?>
-                            <input type="password" id="slb-onboard-api-key" class="slb-input" style="max-width:400px;font-family:monospace;display:block;margin-bottom:6px;" placeholder="sk-ant-…" autocomplete="new-password">
-                            <div class="slb-field-hint">Get your free key at <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>. Encrypted with AES-256-GCM.</div>
-                            <?php endif; ?>
+                            <label for="slb-onboard-provider" style="display:block;font-weight:600;font-size:13px;color:#1a3a5c;margin-bottom:8px;">AI Provider</label>
+                            <select id="slb-onboard-provider" class="slb-select" style="max-width:400px;display:block;margin-bottom:12px;" onchange="slbSettings.showProvider(this.value)">
+                                <?php foreach ( DSKH_AI::PROVIDERS as $_pid => $_p ) : ?>
+                                <option value="<?php echo esc_attr( $_pid ); ?>" <?php selected( $ai_provider, $_pid ); ?>><?php echo esc_html( $_p['label'] ); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php foreach ( DSKH_AI::PROVIDERS as $_pid => $_p ) : ?>
+                            <div data-ai-provider="<?php echo esc_attr( $_pid ); ?>" style="<?php echo $_pid === $ai_provider ? '' : 'display:none;'; ?>">
+                                <?php if ( DSKH_Settings::ai_key_is_set( $_pid ) ) : ?>
+                                <div style="color:#16a34a;font-size:13px;">✓ API key already saved. You're ready to continue.</div>
+                                <?php else : ?>
+                                <input type="password" id="slb-onboard-key-<?php echo esc_attr( $_pid ); ?>" class="slb-input" style="max-width:400px;font-family:monospace;display:block;margin-bottom:6px;" placeholder="<?php echo esc_attr( $_p['placeholder'] ); ?>" autocomplete="new-password" aria-label="<?php echo esc_attr( $_p['company'] ); ?> API key">
+                                <div class="slb-field-hint">Get your key at <a href="<?php echo esc_url( $_p['key_url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( wp_parse_url( $_p['key_url'], PHP_URL_HOST ) ); ?></a>. Encrypted with AES-256-GCM.</div>
+                                <?php endif; ?>
+                            </div>
+                            <?php endforeach; ?>
                         </div>
                     </div>
                     <div class="slb-save-bar" style="border-top:1px solid #e2e8f0;padding-top:16px;margin-top:0;">
@@ -1005,7 +1015,7 @@ ob_start();
                     <h3 style="font-size:16px;font-weight:700;color:#1a3a5c;margin:0 0 6px;">Set AI spending limits</h3>
                     <?php if ( ($settings['kb_only_mode'] ?? '0') === '1' ): ?>
                     <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:14px 16px;color:#15803d;font-size:13px;margin-bottom:20px;">
-                        ✓ In FAQ-only mode your chatbot doesn't use the Claude API, so there's no spending to limit. You can skip this step.
+                        ✓ In FAQ-only mode your chatbot doesn't use an AI provider, so there's no spending to limit. You can skip this step.
                     </div>
                     <div class="slb-save-bar" style="border-top:1px solid #e2e8f0;padding-top:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                         <button type="button" class="button button-secondary" onclick="slbSettings.goBackStep(2,this)">← Back</button>
@@ -1101,7 +1111,7 @@ ob_start();
                         <div style="display:flex;flex-direction:column;gap:7px;font-size:13px;">
                             <div style="display:flex;gap:8px;">
                                 <span><?php echo $api_key_is_set || ($settings['kb_only_mode'] ?? '0') === '1' ? '✅' : '⚠️'; ?></span>
-                                <span><strong>Mode:</strong> <?php echo ($settings['kb_only_mode'] ?? '0') === '1' ? 'FAQ-only (no AI)' : ($api_key_is_set ? 'AI-powered (Claude)' : 'AI-powered — API key not yet set'); ?></span>
+                                <span><strong>Mode:</strong> <?php echo ($settings['kb_only_mode'] ?? '0') === '1' ? 'FAQ-only (no AI)' : ($api_key_is_set ? 'AI-powered (' . esc_html( $ai['short'] ) . ')' : 'AI-powered — API key not yet set'); ?></span>
                             </div>
                             <div style="display:flex;gap:8px;">
                                 <span><?php echo !empty($settings['chatbot_name']) ? '✅' : '⚠️'; ?></span>
@@ -1306,6 +1316,70 @@ ob_start();
             </div>
         </div>
 
+        <!-- Send this to our team -->
+        <div class="slb-settings-card">
+            <div class="slb-settings-card-header">
+                <h3>🆘 Send to Our Team <?php echo wp_kses_post( DSKH_Pro_Features::badge( 'webhook', 'Pro — App Link & Webhook: send visitors to your app and deliver requests to your own app, CRM or Zapier.' ) ); ?></h3>
+                <p>When the chat can't answer, visitors can send their question to your team. Each request is emailed to you and saved under Reporting &gt; Captured Leads.</p>
+            </div>
+            <div class="slb-settings-card-body">
+
+                <div class="slb-field-row">
+                    <div class="slb-field-label">Enable Team Form<div class="slb-field-hint">Also shows a "Talk to a human" button in the chat widget.</div></div>
+                    <div class="slb-toggle-wrap">
+                        <label class="slb-toggle"><input type="checkbox" id="slb-escalation-enabled" data-autosave="true" data-setting-key="escalation_enabled" <?php checked( $settings['escalation_enabled'] ?? '0', '1' ); ?> onchange="document.getElementById('slb-escalation-enabled-label').textContent=this.checked?'Enabled':'Disabled'"><span class="slb-toggle-slider"></span></label>
+                        <span class="slb-toggle-label" id="slb-escalation-enabled-label"><?php echo ( $settings['escalation_enabled'] ?? '0' ) === '1' ? 'Enabled' : 'Disabled'; ?></span>
+                    </div>
+                </div>
+
+                <div class="slb-field-row">
+                    <div class="slb-field-label">Triggers<div class="slb-field-hint">When to offer the form, in addition to the "Talk to a human" button.</div></div>
+                    <div>
+                        <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer;">
+                            <input type="checkbox" id="slb-escalation-trigger-fallback" <?php checked( $settings['escalation_trigger_fallback'] ?? '1', '1' ); ?>>
+                            Offer "Send this to our team" when the chat can't answer
+                        </label>
+                        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+                            <input type="checkbox" id="slb-escalation-trigger-keyword" <?php checked( $settings['escalation_trigger_keyword'] ?? '1', '1' ); ?>>
+                            Open the form when a visitor asks for a person
+                        </label>
+                    </div>
+                </div>
+
+                <div class="slb-field-row">
+                    <div class="slb-field-label">Visitor Contact Channels<div class="slb-field-hint">How visitors can ask you to reply.</div></div>
+                    <?php
+                    $esc_channels = array_filter( array_map( 'trim', explode( ',', $settings['escalation_channels'] ?? 'email' ) ) );
+                    ?>
+                    <div>
+                        <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer;">
+                            <input type="checkbox" id="slb-esc-channel-email" value="email" <?php checked( in_array( 'email', $esc_channels, true ), true ); ?>>
+                            📧 Email
+                        </label>
+                        <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer;">
+                            <input type="checkbox" id="slb-esc-channel-sms" value="sms" <?php checked( in_array( 'sms', $esc_channels, true ), true ); ?>>
+                            💬 Text/SMS
+                        </label>
+                        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+                            <input type="checkbox" id="slb-esc-channel-phone" value="phone" <?php checked( in_array( 'phone', $esc_channels, true ), true ); ?>>
+                            📞 Phone Call
+                        </label>
+                    </div>
+                </div>
+
+                <div class="slb-field-row">
+                    <div class="slb-field-label">Notification Email(s)<div class="slb-field-hint">Who gets the requests, with the chat transcript. Separate multiple with commas. Leave blank to use <?php echo esc_html( get_option( 'admin_email' ) ); ?>.</div></div>
+                    <input type="text" class="slb-input" id="slb-escalation-notify-email" placeholder="team@yourdomain.com" value="<?php echo esc_attr( $settings['escalation_notify_email'] ?? '' ); ?>" style="max-width:360px;">
+                </div>
+
+                <div class="slb-field-row">
+                    <div class="slb-field-label">Auto-Reply Message<div class="slb-field-hint">Shown in the chat after the visitor sends the form.</div></div>
+                    <input type="text" class="slb-input" id="slb-escalation-auto-reply" placeholder="We will reply within 24 hours." value="<?php echo esc_attr( $settings['escalation_auto_reply'] ?? 'We will reply within 24 hours.' ); ?>" style="max-width:460px;">
+                </div>
+
+
+            </div>
+        </div>
 
         <div class="slb-save-bar">
             <button class="slb-save-primary" onclick="slbSettings.saveChannels(this)">Save Channel Settings</button>
@@ -1476,24 +1550,24 @@ ob_start();
         <div class="slb-settings-card">
             <div class="slb-settings-card-header">
                 <h3>AI Model &amp; Behaviour <?php echo wp_kses_post( DSKH_Pro_Features::badge( 'api_payload_optimizer', 'Pro — API Payload Optimizer: compresses knowledge base context by up to 70%, reducing API cost per conversation.' ) ); ?></h3>
-                <p>Control which Claude model powers the chatbot and how it manages conversations.
-                   <span style="font-size:11px;color:#64748b;">ⓘ Faster/cheaper models respond quickly and cost less. Higher quality models understand complex questions better but cost more per conversation. Model options are updated with each plugin release.</span></p>
+                <p>Control which <?php echo esc_html( $ai['short'] ); ?> model powers the chatbot and how it manages conversations. Switch between Claude, ChatGPT and Gemini in the Security tab.
+                   <span style="font-size:11px;color:#64748b;">ⓘ Faster/cheaper models respond quickly and cost less. Higher quality models understand complex questions better but cost more per conversation.</span></p>
             </div>
             <div class="slb-settings-card-body">
 
                 <?php if ( ! $api_key_is_set && ( $settings['kb_only_mode'] ?? '0' ) !== '1' ) : ?>
                 <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13px;color:#92400e;">
-                    ⚠ AI features require an API key. <a href="#" onclick="slbSettings.switchTab('security');return false;" style="color:#1a3a5c;font-weight:600;">Add your Anthropic API key →</a>
+                    ⚠ AI features require an API key. <a href="#" onclick="slbSettings.switchTab('security');return false;" style="color:#1a3a5c;font-weight:600;">Add your API key →</a>
                 </div>
                 <?php endif; ?>
 
                 <div class="slb-field-row" <?php if ( ! $api_key_is_set ) echo 'style="opacity:0.4;pointer-events:none;"'; ?>>
                     <div class="slb-field-label">
-                        AI Model <?php echo wp_kses_post( DSKH_Pro_Features::badge( 'model_selector', 'Pro — AI Model Selector: choose Claude Sonnet or Opus for more complex or nuanced conversations.' ) ); ?>
-                        <div class="slb-field-hint">Auto selects the latest efficient Claude model. Upgrade to Sonnet or Opus for more complex or nuanced conversations.</div>
+                        AI Model <?php echo wp_kses_post( DSKH_Pro_Features::badge( 'model_selector', 'Pro — AI Model Selector: choose a higher-quality model for more complex or nuanced conversations.' ) ); ?>
+                        <div class="slb-field-hint">Always uses the newest model in each family (checked daily).</div>
                     </div>
                     <select class="slb-select" id="slb-chatbot-model" style="max-width:320px;">
-                        <option value="auto"   <?php selected( $settings['chatbot_model'] ?? 'auto', 'auto' ); ?>>⚡ Auto — Latest Claude Haiku (fast &amp; cost-efficient, recommended)</option>
+                        <option value="auto"   <?php selected( $settings['chatbot_model'] ?? 'auto', 'auto' ); ?>>⚡ Auto — <?php echo esc_html( DSKH_Models::get( 'auto' )['name'] ); ?> (fast &amp; cost-efficient, recommended)</option>
                     </select>
                 </div>
 
@@ -1511,7 +1585,7 @@ ob_start();
                 <div class="slb-field-row">
                     <div class="slb-field-label">
                         KB-Only Mode
-                        <div class="slb-field-hint">When enabled, bypasses the Claude AI entirely — the chatbot answers using your FAQ entries only via keyword matching. No API calls, no usage logging.</div>
+                        <div class="slb-field-hint">When enabled, bypasses the AI entirely — the chatbot answers using your FAQ entries only via keyword matching. No API calls, no usage logging.</div>
                     </div>
                     <div class="slb-toggle-wrap">
                         <label class="slb-toggle">
@@ -1539,7 +1613,7 @@ ob_start();
         <div class="slb-settings-card">
             <div class="slb-settings-card-header">
                 <h3>API Cost Limits</h3>
-                <p>Set a spending cap on the Claude API. This is separate from any limits in the Anthropic console. Haiku is priced at $0.80 / 1M input tokens and $4.00 / 1M output tokens.</p>
+                <p>Set a spending cap on AI use. This is separate from any limits in your <?php echo esc_html( $ai['company'] ); ?> account. Estimates use list prices per 1M tokens (input / output): <?php $_pr = []; foreach ( $ai['prices'] as $_tier => $_c ) { $_pr[] = DSKH_Models::get( $_tier )['name'] . ' $' . number_format( $_c[0], 2 ) . ' / $' . number_format( $_c[1], 2 ); } echo esc_html( implode( ', ', $_pr ) ); ?>.</p>
             </div>
             <div class="slb-settings-card-body">
 
@@ -1810,49 +1884,59 @@ ob_start();
 <div class="slb-tab-panel <?php echo $active_tab === 'security' ? 'slb-active' : ''; ?>" id="slb-tab-security">
     <div class="slb-settings-section">
 
-        <!-- ── Anthropic API Key ──────────────────────────────── -->
+        <!-- ── AI Provider + API Key ──────────────────────────── -->
         <div style="margin-top:32px;border-top:1px solid #e2e8f0;padding-top:28px;">
-            <h3>🤖 Anthropic API Key</h3>
+            <h3>🤖 AI Provider &amp; API Key</h3>
             <p style="font-size:13px;color:#64748b;margin-bottom:16px;">
-                The chatbot requires an Anthropic API key to function. <a href="https://console.anthropic.com/" target="_blank" rel="noopener">Get your key at console.anthropic.com</a> — you'll need to create a free account and generate an API key under Account Settings. Typical cost for a small business is $0.50–$3.00/month using Claude Haiku. Keys are encrypted using AES-256-GCM and never exposed in plain text. Alternatively, you can define <code>DSKH_ANTHROPIC_API_KEY</code> in your wp-config.php for server-level storage.
+                Choose which AI answers your visitors. You need an account and API key with that provider, and you pay them directly. Now in use: <strong id="slb-ai-current"><?php echo esc_html( $ai['label'] . ( $api_key_is_set ? '' : ' - no key yet' ) ); ?></strong>
             </p>
 
-            <?php if ( $api_key_via_config ) : ?>
-            <div class="slb-notice slb-notice--info" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:10px 14px;font-size:13px;margin-bottom:16px;">
-                <strong>DSKH_ANTHROPIC_API_KEY detected in wp-config.php</strong> — this key is used automatically.
-                You can override it by saving a key below.
-            </div>
-            <?php endif; ?>
-
             <div class="slb-field-group">
-                <label class="slb-label" for="slb-anthropic-api-key">API Key</label>
+                <label class="slb-label" for="slb-ai-provider">Provider</label>
+                <select id="slb-ai-provider" class="slb-select" style="max-width:420px;" onchange="slbSettings.showProvider(this.value)">
+                    <?php foreach ( DSKH_AI::PROVIDERS as $_pid => $_p ) : ?>
+                    <option value="<?php echo esc_attr( $_pid ); ?>" <?php selected( $ai_provider, $_pid ); ?>><?php echo esc_html( $_p['label'] ); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <?php foreach ( DSKH_AI::PROVIDERS as $_pid => $_p ) :
+                $_has_key    = DSKH_Settings::ai_key_is_set( $_pid );
+                $_via_config = DSKH_Settings::ai_key_via_config( $_pid );
+            ?>
+            <div class="slb-field-group" data-ai-provider="<?php echo esc_attr( $_pid ); ?>" style="<?php echo $_pid === $ai_provider ? '' : 'display:none;'; ?>">
+                <?php if ( $_via_config ) : ?>
+                <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:10px 14px;font-size:13px;margin-bottom:12px;">
+                    <strong><?php echo esc_html( $_p['constant'] ); ?> found in wp-config.php</strong> - this key is used automatically.
+                </div>
+                <?php else : ?>
+                <label class="slb-label" for="slb-ai-key-<?php echo esc_attr( $_pid ); ?>"><?php echo esc_html( $_p['company'] ); ?> API Key</label>
                 <input type="password"
-                       id="slb-anthropic-api-key"
+                       id="slb-ai-key-<?php echo esc_attr( $_pid ); ?>"
                        class="slb-input"
                        style="max-width:420px;font-family:monospace;"
-                       value="<?php echo esc_attr( $api_key_is_set ? str_repeat( '•', 32 ) : '' ); ?>"
                        autocomplete="new-password"
-                       placeholder="sk-ant-…" />
+                       placeholder="<?php echo esc_attr( $_has_key ? 'Key saved - enter a new one to replace it' : $_p['placeholder'] ); ?>" />
                 <div class="slb-field-hint">
-                    <?php if ( $api_key_is_set ) : ?>
-                        Key saved. Enter a new value to replace it. Stored using AES-256-GCM encryption.
-                    <?php else : ?>
-                        Never stored in plain text. Encrypted with AES-256-GCM derived from your WordPress AUTH_KEY.
-                    <?php endif; ?>
+                    Get a key at <a href="<?php echo esc_url( $_p['key_url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( wp_parse_url( $_p['key_url'], PHP_URL_HOST ) ); ?></a>.
+                    Stored encrypted (AES-256-GCM). You can define <code><?php echo esc_html( $_p['constant'] ); ?></code> in wp-config.php instead.
                 </div>
+                <?php endif; ?>
+                <?php // @free-start ?>
+                <?php if ( $_pid !== 'anthropic' ) : ?>
+                <div class="slb-field-hint"><strong>Beta:</strong> <?php echo esc_html( $_p['short'] ); ?> support is new and still being tested. Send yourself a few test questions before relying on it, and <a href="<?php echo esc_url( admin_url( 'admin.php?page=dskh-help' ) ); ?>">tell us how it works for you</a>. If a reply fails, visitors see your fallback message.</div>
+                <?php endif; ?>
+                <?php // @free-end ?>
+                <?php if ( $_pid === 'gemini' ) : ?>
+                <div class="slb-field-hint" style="color:#92400e;">Use a Google project with billing turned on. On Google's free tier, chat messages can be read by reviewers and used to improve Google products.</div>
+                <?php endif; ?>
                 <div style="margin-top:8px;display:flex;align-items:center;gap:12px;">
-                    <button type="button" class="slb-btn-save" id="slb-save-api-key" onclick="slbSettings.saveApiKey(this)">
-                        <?php echo $api_key_is_set ? 'Update Key' : 'Save Key'; ?>
-                    </button>
-                    <span id="slb-api-key-msg" style="font-size:13px;display:none;"></span>
-                </div>
-                <div class="slb-field-hint" style="margin-top:8px;">
-                    Alternatively, define <code>DSKH_ANTHROPIC_API_KEY</code> in wp-config.php for server-level configuration
-                    (takes priority over any key saved here).
+                    <button type="button" class="slb-btn-save" onclick="slbSettings.saveApiKey(this, '<?php echo esc_js( $_pid ); ?>')">Save &amp; Use <?php echo esc_html( $_p['short'] ); ?></button>
+                    <span id="slb-ai-msg-<?php echo esc_attr( $_pid ); ?>" role="status" style="font-size:13px;"></span>
                 </div>
             </div>
+            <?php endforeach; ?>
         </div>
-
 
     </div>
 
@@ -1877,7 +1961,8 @@ const slbSettings = (function() {
         document.querySelectorAll('.slb-tab-panel').forEach(p => p.classList.remove('slb-active'));
         document.querySelectorAll('.slb-tab-btn').forEach(b => b.classList.remove('slb-active'));
         document.getElementById('slb-tab-' + key).classList.add('slb-active');
-        btn.classList.add('slb-active');
+        // Links inside a tab pass no button.
+        (btn || document.querySelector('.slb-tab-btn[onclick*="\'' + key + '\'"]'))?.classList.add('slb-active');
     }
 
     // ── Collect Settings ──────────────────────────────────────
@@ -1887,7 +1972,8 @@ const slbSettings = (function() {
             .map(el => el.value).join(',');
     }
 
-    const API_KEY_IS_SET = <?php echo wp_json_encode( $api_key_is_set ); ?>;
+    const AI_KEYS_SET = <?php echo wp_json_encode( array_map( [ 'DSKH_Settings', 'ai_key_is_set' ], array_combine( array_keys( DSKH_AI::PROVIDERS ), array_keys( DSKH_AI::PROVIDERS ) ) ) ); ?>;
+    let API_KEY_IS_SET = <?php echo wp_json_encode( $api_key_is_set ); ?>;
 
     function collectChatbotSettings() {
         const getVal = (id, fallback='') => { const el = document.getElementById(id); return el ? el.value.trim() : fallback; };
@@ -1925,6 +2011,12 @@ const slbSettings = (function() {
             color_email:          document.getElementById('slb-color-email')?.value || '#2563eb',
             color_faq:            document.getElementById('slb-color-faq')?.value   || '#7c3aed',
             icon_padding:         document.getElementById('slb-icon-padding')?.value || '12',
+            escalation_enabled:          document.getElementById('slb-escalation-enabled')?.checked ? '1' : '0',
+            escalation_trigger_fallback: document.getElementById('slb-escalation-trigger-fallback')?.checked ? '1' : '0',
+            escalation_trigger_keyword:  document.getElementById('slb-escalation-trigger-keyword')?.checked ? '1' : '0',
+            escalation_channels:         ['email','sms','phone'].filter(function(ch){ return document.getElementById('slb-esc-channel-'+ch)?.checked; }).join(',') || 'email',
+            escalation_notify_email:     document.getElementById('slb-escalation-notify-email')?.value.trim() ?? '',
+            escalation_auto_reply:       document.getElementById('slb-escalation-auto-reply')?.value.trim() ?? '',
         };
     }
 
@@ -2087,9 +2179,10 @@ const slbSettings = (function() {
 
     async function saveStep0(btn) {
         const mode   = document.querySelector('input[name="slb-onboard-mode"]:checked')?.value || 'ai';
-        const apiKey = document.getElementById('slb-onboard-api-key')?.value.trim() || '';
-        if (mode === 'ai' && !apiKey && !API_KEY_IS_SET) {
-            toast('Please enter your Anthropic API key', true);
+        const provider = document.getElementById('slb-onboard-provider')?.value || 'anthropic';
+        const apiKey   = document.getElementById('slb-onboard-key-' + provider)?.value.trim() || '';
+        if (mode === 'ai' && !apiKey && !AI_KEYS_SET[provider]) {
+            toast('Please enter your API key', true);
             return;
         }
         btn.disabled = true; btn.textContent = 'Saving…';
@@ -2099,10 +2192,11 @@ const slbSettings = (function() {
             fdMode.append('nonce', NONCE);
             fdMode.append('settings', JSON.stringify({ kb_only_mode: mode === 'kb' ? '1' : '0' }));
             await fetch(AJAX, { method: 'POST', credentials: 'same-origin', body: fdMode });
-            if (mode === 'ai' && apiKey) {
+            if (mode === 'ai') {
                 const fdKey = new FormData();
                 fdKey.append('action', 'dskh_save_api_key');
                 fdKey.append('nonce', NONCE);
+                fdKey.append('provider', provider);
                 fdKey.append('api_key', apiKey);
                 await fetch(AJAX, { method: 'POST', credentials: 'same-origin', body: fdKey });
             }
@@ -2770,51 +2864,51 @@ const slbSettings = (function() {
     }
     (function(){ if (document.getElementById('slb-report-frequency')) updateReportScheduleInfo(); })();
 
-    // ── Anthropic API key save ─────────────────────────────────
-    async function saveApiKey(btn) {
-        const input = document.getElementById('slb-anthropic-api-key');
-        const msg   = document.getElementById('slb-api-key-msg');
-        const val   = input ? input.value.trim() : '';
+    // ── AI provider + key ─────────────────────────────────────
+    function showProvider(id) {
+        document.querySelectorAll('[data-ai-provider]').forEach(function (el) {
+            el.style.display = el.dataset.aiProvider === id ? '' : 'none';
+        });
+    }
 
-        // Reject if the field still contains the masked placeholder bullets
-        if ( ! val || val.indexOf('•') !== -1 ) {
-            msg.textContent = 'Please enter a new API key value.';
+    async function saveApiKey(btn, provider) {
+        const input = document.getElementById('slb-ai-key-' + provider);
+        const msg   = document.getElementById('slb-ai-msg-' + provider);
+        const key   = input ? input.value.trim() : '';
+        const label = btn.textContent;
+        if (!key && !AI_KEYS_SET[provider]) {
+            msg.textContent = 'Enter your API key first.';
             msg.style.color = '#dc2626';
-            msg.style.display = 'block';
             return;
         }
-
-        btn.disabled    = true;
-        btn.textContent = 'Saving…';
-        msg.style.display = 'none';
-
+        btn.disabled = true;
+        btn.textContent = 'Checking key…';
+        msg.textContent = '';
         try {
             const fd = new FormData();
-            fd.append('action',  'dskh_save_api_key');
-            fd.append('nonce',   NONCE);
-            fd.append('api_key', val);
-
-            const resp = await fetch(AJAX, { method: 'POST', body: fd });
-            const json = await resp.json();
-
-            msg.textContent   = json.success ? '✅ Key saved.' : '❌ ' + (json.data?.message ?? 'Error saving key.');
-            msg.style.color   = json.success ? '#166534' : '#dc2626';
-            msg.style.display = 'block';
-
-            if ( json.success ) {
-                btn.textContent = 'Update Key';
-                // Replace input value with masked bullets so key isn't visible in DOM
-                input.value = '••••••••••••••••••••••••••••••••';
-                setTimeout(() => { msg.style.display = 'none'; }, 4000);
+            fd.append('action', 'dskh_save_api_key');
+            fd.append('nonce', NONCE);
+            fd.append('provider', provider);
+            fd.append('api_key', key);
+            const json = await (await fetch(AJAX, { method: 'POST', credentials: 'same-origin', body: fd })).json();
+            const ok = json.success && json.data.verified;
+            msg.textContent = (ok ? '✅ ' : '⚠ ') + (json.data?.message ?? 'Error saving key.');
+            msg.style.color = ok ? '#166534' : '#b45309';
+            if (json.success) {
+                AI_KEYS_SET[provider] = true;
+                API_KEY_IS_SET = true;
+                if (input) { input.value = ''; input.placeholder = 'Key saved - enter a new one to replace it'; }
+                const select = document.getElementById('slb-ai-provider');
+                document.getElementById('slb-ai-current').textContent = select.options[select.selectedIndex].text;
             }
-        } catch(e) {
-            msg.textContent   = '❌ Request failed: ' + e.message;
-            msg.style.color   = '#dc2626';
-            msg.style.display = 'block';
+        } catch (e) {
+            msg.textContent = 'Request failed: ' + e.message;
+            msg.style.color = '#dc2626';
         }
-
         btn.disabled = false;
+        btn.textContent = label;
     }
+
 
     // ── Google Sheets JSON save (encrypted) ───────────────────
     async function saveSheetsJson(btn) {
@@ -3266,7 +3360,7 @@ const slbSettings = (function() {
         saveOperate,
         toggleKbOnly, toggleRateUI, toggleFallbackMsg, toggleReportUI, toggleSheetsUI,
         testSheetsSync, runSheetsNow, copyCronCmd, runUtilization, updateReportScheduleInfo,
-        saveApiKey, saveSheetsJson, showSheetsJsonReplace, cancelSheetsJsonReplace,
+        saveApiKey, showProvider, saveSheetsJson, showSheetsJsonReplace, cancelSheetsJsonReplace,
         toggleKbReminderUI, toggleSessionLimitUI,
         exportSettings, openImportSettings, closeImportSettings, previewImportSettings, commitImportSettings,
         toggleIgnore, dismissOnboarding, wizardImportFaq,

@@ -34,7 +34,7 @@ class DSKH_Settings_Port {
             'version'     => DSKH_VERSION,
             'site_url'    => get_bloginfo( 'url' ),
             'exported_at' => current_time( 'mysql' ),
-            '_note'       => 'Encrypted credentials (Anthropic API key, reCAPTCHA secret, Google Sheets JSON) are excluded. Re-enter them after importing.',
+            '_note'       => 'Encrypted credentials (AI provider keys, webhook secret, reCAPTCHA secret, Google Sheets JSON) are excluded. Re-enter them after importing.',
             'settings'    => $settings,
         ];
     }

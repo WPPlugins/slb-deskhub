@@ -2,8 +2,8 @@
 /**
  * Plugin Name: DeskHub – All-in-One Contact Widget (AI Chatbot, SMS, Email, FAQ)
  * Plugin URI:  https://spartanlogicbuilders.com/slb-deskhub/
- * Description: Easy SMS, Email & contact widget with an AI-ready knowledge base. Free local FAQ matching — add your own Anthropic key to enable AI chat responses. No platform fees.
- * Version:     3.2.1
+ * Description: Easy SMS, Email & contact widget with an AI-ready knowledge base. Free local FAQ matching — add your own Claude, ChatGPT or Gemini key to enable AI chat responses. No platform fees.
+ * Version:     5.0.0
  * Author:      Spartan Logic Builders
  * Author URI:  https://spartanlogicbuilders.com
  * License:     GPL v2 or later
@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-defined( 'DSKH_VERSION'    ) || define( 'DSKH_VERSION',    '3.2.1' );
+defined( 'DSKH_VERSION'    ) || define( 'DSKH_VERSION',    '5.0.0' );
 defined( 'DSKH_PLUGIN_DIR' ) || define( 'DSKH_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'DSKH_PLUGIN_URL' ) || define( 'DSKH_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 defined( 'DSKH_NONCE'      ) || define( 'DSKH_NONCE',      'dskh_nonce' );
@@ -40,8 +40,8 @@ add_action( 'admin_notices', function () {
 
     // API key missing — only relevant when AI mode is active (KB-only mode does not require a key)
     $kb_only = DSKH_Settings::get( 'kb_only_mode', '1' ) === '1';
-    if ( ! $kb_only && ! DSKH_Settings::anthropic_key_is_set() ) {
-        echo '<div class="notice notice-warning is-dismissible"><p><strong>DeskHub:</strong> No Anthropic API key configured. Add it in <a href="' . esc_url( admin_url( 'admin.php?page=dskh-hub&tab=security' ) ) . '">Settings → Security</a>, or enable KB-only mode to answer from your FAQ list without AI.</p></div>';
+    if ( ! $kb_only && ! DSKH_Settings::ai_key_is_set() ) {
+        echo '<div class="notice notice-warning is-dismissible"><p><strong>DeskHub:</strong> No AI provider key configured. Add one in <a href="' . esc_url( admin_url( 'admin.php?page=dskh-hub&tab=security' ) ) . '">Settings → Security</a>, or enable KB-only mode to answer from your FAQ list without AI.</p></div>';
     }
 
     // HTTPS warning
@@ -55,6 +55,9 @@ add_action( 'admin_notices', function () {
 
 require_once DSKH_PLUGIN_DIR . 'includes/class-dskh-crypto.php';
 require_once DSKH_PLUGIN_DIR . 'includes/class-pro-features.php';
+require_once DSKH_PLUGIN_DIR . 'includes/class-lead-capture.php';
+require_once DSKH_PLUGIN_DIR . 'includes/class-lead-capture-ajax.php';
+require_once DSKH_PLUGIN_DIR . 'includes/class-ai-providers.php';
 require_once DSKH_PLUGIN_DIR . 'includes/class-settings.php';
 require_once DSKH_PLUGIN_DIR . 'includes/class-settings-port.php';
 require_once DSKH_PLUGIN_DIR . 'includes/class-settings-ajax.php';
@@ -62,6 +65,7 @@ require_once DSKH_PLUGIN_DIR . 'includes/class-chatbot-training.php';
 require_once DSKH_PLUGIN_DIR . 'includes/class-chatbot-training-data-port.php';
 require_once DSKH_PLUGIN_DIR . 'includes/dskh-chatbot-knowledge.php';
 require_once DSKH_PLUGIN_DIR . 'includes/class-chatbot.php';
+require_once DSKH_PLUGIN_DIR . 'includes/class-models.php';
 require_once DSKH_PLUGIN_DIR . 'includes/class-chatbot-ajax.php';
 require_once DSKH_PLUGIN_DIR . 'includes/class-chatbot-training-ajax.php';
 require_once DSKH_PLUGIN_DIR . 'includes/class-chatbot-usage.php';
@@ -74,12 +78,17 @@ register_activation_hook( __FILE__, function () {
     DSKH_Migration::run();
     DSKH_Usage::install();
     DSKH_Training::seed_defaults();
+    DSKH_Lead_Capture::install();
     // Flag for onboarding redirect
     if ( ! get_option( 'dskh_onboarded', false ) ) {
         set_transient( 'dskh_show_onboarding', true, 30 );
     }
 } );
 
+
+register_deactivation_hook( __FILE__, function () {
+    wp_clear_scheduled_hook( 'dskh_model_refresh_cron' );
+} );
 
 // ── Onboarding redirect ────────────────────────────────────────────────────
 
@@ -115,15 +124,36 @@ add_filter( 'cron_schedules', function ( $schedules ) {
     return $schedules;
 } );
 
+// ── Upgrade ────────────────────────────────────────────────────────────────
+
+// Activation hooks don't fire on Upload + Replace updates, so tables are (re)checked whenever the version changes.
+class DSKH_Upgrade {
+    const OPTION = 'dskh_db_version';
+
+    public static function maybe_run(): void {
+        if ( get_option( self::OPTION ) === DSKH_VERSION ) {
+            return;
+        }
+        DSKH_Usage::install();
+        DSKH_Lead_Capture::install();
+        delete_option( 'dskh_model_catalog' ); // replaced by dskh_model_catalogs in 5.0.0
+        DSKH_Models::refresh();
+        update_option( self::OPTION, DSKH_VERSION, true );
+    }
+}
+
 // ── Boot ───────────────────────────────────────────────────────────────────
 
 add_action( 'plugins_loaded', function () {
+    DSKH_Upgrade::maybe_run();
+    DSKH_Models::init();
     DSKH_Settings_Ajax::init();
     DSKH_Admin::init();
     DSKH_Ajax::init();
     DSKH_Training_Ajax::init();
     DSKH_Reports::init();
     DSKH_Pro_Features::maybe_init_p2_notice();
+    DSKH_Lead_Capture_Ajax::init();
 } );
 
 // ── Admin menu ─────────────────────────────────────────────────────────────

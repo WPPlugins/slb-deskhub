@@ -3,7 +3,7 @@
  * DSKH_Usage
  *
  * Logs each chatbot API interaction to a custom DB table and provides:
- *  - Cost calculation (Haiku pricing)
+ *  - Cost calculation (list prices, see DSKH_AI)
  *  - Period-based spend tracking with configurable limits
  *  - Threshold alerting via email
  *  - Fallback enforcement when limit is reached
@@ -13,9 +13,7 @@
  *
  * Table: {prefix}dskh_logs
  *
- * Pricing constants (Haiku, per 1M tokens):
- *   Input:  $0.80
- *   Output: $4.00
+ * Cost estimate uses list prices per 1M tokens for the selected model family (current generation).
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -25,8 +23,6 @@ defined( 'ABSPATH' ) || exit;
 class DSKH_Usage {
 
     const TABLE_SUFFIX      = 'dskh_logs';
-    const INPUT_COST_PER_M  = 0.80;
-    const OUTPUT_COST_PER_M = 4.00;
 
     // ── Schema ─────────────────────────────────────────────────────────────
 
@@ -113,8 +109,9 @@ class DSKH_Usage {
     // ── Cost Calculation ───────────────────────────────────────────────────
 
     public static function calculate_cost( int $input_tokens, int $output_tokens ): float {
-        $input_cost  = ( $input_tokens  / 1_000_000 ) * self::INPUT_COST_PER_M;
-        $output_cost = ( $output_tokens / 1_000_000 ) * self::OUTPUT_COST_PER_M;
+        $price       = DSKH_AI::price( DSKH_Settings::get( 'chatbot_model', 'auto' ) );
+        $input_cost  = ( $input_tokens  / 1_000_000 ) * $price[0];
+        $output_cost = ( $output_tokens / 1_000_000 ) * $price[1];
         return round( $input_cost + $output_cost, 6 );
     }
 
@@ -322,7 +319,7 @@ class DSKH_Usage {
             "SELECT question, COUNT(*) AS count
              FROM {$table}
              WHERE created_at >= %s AND created_at < %s AND was_answered = 0
-             ORDER BY count DESC LIMIT 15",
+             GROUP BY question ORDER BY count DESC LIMIT 15",
             $since, $until
         ), ARRAY_A );
 

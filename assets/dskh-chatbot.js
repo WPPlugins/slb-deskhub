@@ -21,6 +21,13 @@
         botBubbleColor:  dskhChatbot.botBubbleColor  || '#ffffff',
         userTextColor:   dskhChatbot.userTextColor   || '#ffffff',
         botTextColor:    dskhChatbot.botTextColor    || '#1a2533',
+
+        // Send this to our team
+        escalationEnabled:         dskhChatbot.escalationEnabled         === '1',
+        escalationTriggerFallback: dskhChatbot.escalationTriggerFallback !== '0',
+        escalationTriggerKeyword:  dskhChatbot.escalationTriggerKeyword  !== '0',
+        escalationChannels:        (dskhChatbot.escalationChannels || 'email').split(',').map(function(s){return s.trim();}).filter(Boolean),
+        escalationAutoReply:       (dskhChatbot.escalationAutoReply || '').trim() || 'We will reply within 24 hours.',
         whiteLabelEnabled: dskhChatbot.whiteLabelEnabled === '1',
         smsNumber: dskhChatbot.smsNumber || '',
         email:     dskhChatbot.fabEmail  || '',
@@ -141,6 +148,14 @@
         document.body.appendChild(wrapper);
         document.body.appendChild(chatEl);
 
+        if (cfg.escalationEnabled) {
+            const escBar = document.createElement('div');
+            escBar.id = 'slb-escalation-bar';
+            escBar.style.cssText = 'padding:8px 14px;border-top:1px solid #e2e8f0;display:flex;justify-content:center;align-items:center;transition:background .2s,border-color .2s;';
+            escBar.innerHTML = '<button id="slb-escalate-btn" aria-label="Talk to a human" style="background:none;border:1px solid #e2e8f0;border-radius:20px;font-size:12px;color:#64748b;padding:5px 14px;cursor:pointer;display:flex;align-items:center;gap:5px;font-family:inherit;transition:background .15s,color .15s,border-color .15s;">👤 Talk to a human</button>';
+            const inputArea = chatEl.querySelector('#slb-chat-input-area');
+            if (inputArea) chatEl.insertBefore(escBar, inputArea);
+        }
     }
 
     function actionItem(type, label, href, iconSvg, isLink) {
@@ -369,6 +384,8 @@
             }
         });
 
+        const escBtn = document.getElementById('slb-escalate-btn');
+        if (escBtn) escBtn.addEventListener('click', function () { openTeamForm(lastQuestion()); });
     }
 
     // ── FAB Toggle ───────────────────────────────────────────────────────
@@ -425,6 +442,19 @@
         if (!text || state.loading) return;
 
 
+        // "Talk to a human" phrases open the team form instead of asking the bot
+        if (cfg.escalationEnabled && cfg.escalationTriggerKeyword) {
+            if (asksForHuman(text)) {
+                appendMessage('user', text);
+                state.history.push({ role: 'user', content: text });
+                chatInput.value   = '';
+                chatSend.disabled = true;
+                autoResize();
+                openTeamForm('');
+                return;
+            }
+        }
+
         appendMessage('user', text);
         state.history.push({ role: 'user', content: text });
 
@@ -434,6 +464,10 @@
         showTyping();
         setLoading(true);
 
+        sendChat(text, '');
+    }
+
+    function sendChat(text, focusIds) {
         const recaptchaEnabled = dskhChatbot.recaptchaEnabled === '1';
         const siteKey          = dskhChatbot.recaptchaSiteKey || '';
 
@@ -445,6 +479,7 @@
             fd.append('history',    JSON.stringify(state.history.slice(0, -1)));
             fd.append('session_id', state.sessionId);
             fd.append('page_url',   window.location.pathname);
+            if (focusIds) fd.append('focus_ids', focusIds);
             if (token) fd.append('recaptcha_token', token);
 
             fetch(dskhChatbot.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
@@ -457,6 +492,7 @@
                         const reply = data.data.message;
                         appendMessage('assistant', reply);
                         state.history.push({ role: 'assistant', content: reply });
+                        if (data.data.answered === false || data.data.fallback) offerTeamForm(text);
                     } else {
                         const msg = (data.data && (data.data.message || data.data.error))
                             || 'Something went wrong. Please try again or contact us directly.';
@@ -480,6 +516,7 @@
             doSend('');
         }
     }
+
 
     // ── Render Helpers ────────────────────────────────────────────────────
     function formatMessage(text) {
@@ -622,6 +659,161 @@
         URL.revokeObjectURL(url);
     }
 
+
+    // ── Send this to our team ─────────────────────────────────────────────
+
+    const PILL = 'background:#fff;border:1px solid #cbd5e1;border-radius:16px;padding:6px 14px;font-size:12px;color:#334155;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-block;';
+
+    function asksForHuman(text) {
+        return ['talk to a human', 'speak to someone', 'real person', 'live agent', 'human agent', 'speak with a person', 'actual person']
+            .some(function (kw) { return text.toLowerCase().includes(kw); });
+    }
+
+    function lastQuestion() {
+        const asked = state.history.filter(function (m) { return m.role === 'user' && !asksForHuman(m.content); });
+        return asked.length ? asked[asked.length - 1].content : '';
+    }
+
+    function addRow(id, child) {
+        document.getElementById(id)?.remove();
+        const row = document.createElement('div');
+        row.className = 'slb-message-row slb-bot';
+        row.id = id;
+        row.appendChild(child);
+        chatMessages.appendChild(row);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        return row;
+    }
+
+    function offerTeamForm(question) {
+        const box = document.createElement('div');
+        box.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+        if (cfg.escalationEnabled && cfg.escalationTriggerFallback) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Send this to our team';
+            btn.style.cssText = PILL;
+            btn.addEventListener('click', function () {
+                document.getElementById('slb-team-offer')?.remove();
+                openTeamForm(question);
+            });
+            box.appendChild(btn);
+        }
+        if (box.children.length) addRow('slb-team-offer', box);
+    }
+
+
+    function openTeamForm(question) {
+        const FIELD = 'width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-family:inherit;margin:0 0 8px;color:#1a2533;background:#fff;';
+        const labels = { email: 'Email', sms: 'Text message', phone: 'Phone call' };
+        const form = document.createElement('form');
+        form.className = 'slb-message-bubble';
+        form.noValidate = true;
+        form.style.width = '100%';
+
+        const title = document.createElement('div');
+        title.textContent = 'Send a message to our team';
+        title.style.cssText = 'font-weight:700;font-size:13px;margin-bottom:8px;';
+        form.appendChild(title);
+
+        function field(tag, label, props) {
+            const el = document.createElement(tag);
+            Object.assign(el, props);
+            el.setAttribute('aria-label', label);
+            el.style.cssText = FIELD;
+            form.appendChild(el);
+            return el;
+        }
+
+        const name = field('input', 'Your name', { type: 'text', placeholder: 'Your name', autocomplete: 'name', maxLength: 100 });
+        let channel = null;
+        if (cfg.escalationChannels.length > 1) {
+            channel = field('select', 'How should we reply?', {});
+            cfg.escalationChannels.forEach(function (ch) {
+                channel.add(new Option('Reply by: ' + (labels[ch] || ch), ch));
+            });
+        }
+        const contact = field('input', 'Your email', { maxLength: 200 });
+        function chosen() { return channel ? channel.value : cfg.escalationChannels[0]; }
+        function syncContact() {
+            const isEmail = chosen() === 'email';
+            contact.type = isEmail ? 'email' : 'tel';
+            contact.autocomplete = isEmail ? 'email' : 'tel';
+            contact.placeholder = isEmail ? 'Your email' : 'Your phone number';
+            contact.setAttribute('aria-label', contact.placeholder);
+        }
+        syncContact();
+        if (channel) channel.addEventListener('change', function () { contact.value = ''; syncContact(); });
+
+        const message = field('textarea', 'Your message', { placeholder: 'How can we help?', rows: 3, maxLength: 2000, value: question || '' });
+        message.style.resize = 'vertical';
+
+        const error = document.createElement('div');
+        error.setAttribute('role', 'alert');
+        error.style.cssText = 'color:#dc2626;font-size:12px;margin-bottom:8px;display:none;';
+        form.appendChild(error);
+
+        const send = document.createElement('button');
+        send.type = 'submit';
+        send.textContent = 'Send';
+        send.style.cssText = 'background:' + cfg.headerColor + ';color:#fff;border:none;border-radius:8px;padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Cancel';
+        cancel.style.cssText = 'background:none;border:none;color:#64748b;font-size:12px;cursor:pointer;font-family:inherit;margin-left:8px;';
+        form.append(send, cancel);
+
+        const row = addRow('slb-team-form', form);
+        cancel.addEventListener('click', function () { row.remove(); chatInput.focus(); });
+        // A plain focus() scrolls only far enough to show the first field.
+        name.focus({ preventScroll: true });
+        chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'instant' });
+
+        function fail(text) {
+            error.textContent = text;
+            error.style.display = 'block';
+            send.disabled = false;
+            send.textContent = 'Send';
+        }
+
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            error.style.display = 'none';
+            const value = contact.value.trim();
+            if (!name.value.trim()) { fail('Please enter your name.'); name.focus(); return; }
+            if (chosen() === 'email' ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) : value.replace(/\D/g, '').length < 7) {
+                fail(chosen() === 'email' ? 'Please enter a valid email address.' : 'Please enter a valid phone number.');
+                contact.focus();
+                return;
+            }
+            if (!message.value.trim()) { fail('Please enter a message.'); message.focus(); return; }
+
+            send.disabled = true;
+            send.textContent = 'Sending…';
+            const fd = new FormData();
+            fd.append('action',          'dskh_escalate');
+            fd.append('nonce',           dskhChatbot.nonce);
+            fd.append('session_id',      state.sessionId);
+            fd.append('page_url',        window.location.pathname);
+            fd.append('visitor_name',    name.value.trim());
+            fd.append('visitor_channel', chosen());
+            fd.append('visitor_contact', value);
+            fd.append('visitor_message', message.value.trim());
+            fd.append('history',         JSON.stringify(state.history));
+
+            fetch(dskhChatbot.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (!data || !data.success) {
+                        fail((data && data.data && data.data.error) || 'Your message could not be sent. Please try again.');
+                        return;
+                    }
+                    row.remove();
+                    appendMessage('assistant', 'Thanks, ' + name.value.trim() + '. Your message was sent. ' + (data.data.auto_reply || cfg.escalationAutoReply));
+                })
+                .catch(function () { fail('Unable to connect. Please try again.'); });
+        });
+    }
 
     // Expose to inline onclick
     window.slbChatWidget = {

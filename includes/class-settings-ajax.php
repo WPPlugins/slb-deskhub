@@ -61,25 +61,34 @@ class DSKH_Settings_Ajax {
         wp_send_json_success( [ 'message' => 'Settings saved.' ] );
     }
 
-    // ── Anthropic API key ──────────────────────────────────────────────────
+    // ── AI provider + API key ──────────────────────────────────────────────
 
+    // Switches provider only together with a usable key, so the live chat never points at a provider without one.
     public static function handle_save_api_key(): void {
         self::verify();
 
-        if ( DSKH_Settings::anthropic_key_via_config() ) {
-            wp_send_json_error( [ 'message' => 'API key is defined in wp-config.php — no action needed.' ] );
+        $provider = sanitize_key( wp_unslash( $_POST['provider'] ?? 'anthropic' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified via self::verify() above
+        if ( ! isset( DSKH_AI::PROVIDERS[ $provider ] ) ) {
+            wp_send_json_error( [ 'message' => 'Unknown AI provider.' ], 400 );
         }
 
         $key = sanitize_text_field( wp_unslash( $_POST['api_key'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified via self::verify() above
-        if ( empty( $key ) ) {
+        if ( $key !== '' && ! DSKH_Settings::ai_key_via_config( $provider ) ) {
+            DSKH_Settings::save_ai_api_key( $provider, $key );
+        } elseif ( ! DSKH_Settings::ai_key_is_set( $provider ) ) {
             wp_send_json_error( [ 'message' => 'No key provided.' ], 400 );
         }
 
-        DSKH_Settings::save_anthropic_api_key( $key );
+        DSKH_Settings::save( [ 'ai_provider' => $provider ] + DSKH_Settings::get_all() );
+        $verified = DSKH_Models::refresh();
+        $name     = DSKH_AI::info( $provider )['short'];
 
         wp_send_json_success( [
             'encrypted' => DSKH_Crypto::is_available(),
-            'message'   => 'API key saved.',
+            'verified'  => $verified,
+            'message'   => $verified
+                ? "{$name} accepted the key and now answers your chat."
+                : "Saved, but {$name} did not confirm this key. Check that it is correct and that billing is set up.",
         ] );
     }
 
@@ -219,7 +228,7 @@ class DSKH_Settings_Ajax {
 
         $allowed = [
             'widget_enabled', 'fab_show_chat', 'fab_show_sms', 'fab_show_email', 'fab_show_faq',
-            'kb_only_mode', 'rate_limit_enabled',
+            'kb_only_mode', 'rate_limit_enabled', 'escalation_enabled',
             'report_enabled',
         ];
 
@@ -330,23 +339,6 @@ class DSKH_Settings_Ajax {
         ];
         update_option( 'dskh_contact_submissions', $submissions, false );
 
-        // Push to SLB Admin inquiry log (non-blocking — local record is the source of truth)
-        $lic_key  = DSKH_License::get_key();
-        $type_map = [ 'bug' => 'bug_report', 'feature' => 'feature_request' ];
-        if ( $lic_key ) {
-            wp_remote_post( 'https://spartanlogicbuilders.com/wp-json/slb/v1/inquiry', [
-                'body'      => [
-                    'key'         => $lic_key,
-                    'site_url'    => home_url(),
-                    'plugin_slug' => 'dskh-hub',
-                    'type'        => $type_map[ $type ] ?? 'bug_report',
-                    'message'     => $message,
-                ],
-                'timeout'   => 10,
-                'blocking'  => false,
-                'user-agent' => 'DeskHub/' . DSKH_VERSION . ' (WordPress)',
-            ] );
-        }
 
         // Notify SLB
         $slb_subject = "[{$ticket_id}] [{$type_label}] DeskHub v" . DSKH_VERSION;

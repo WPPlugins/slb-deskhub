@@ -27,7 +27,8 @@ $_snapshot_text = implode( "\n", [
     'Widget enabled : ' . ( ! empty( $_snap_settings['widget_enabled'] ) ? 'Yes' : 'No' ),
     'Mode           : ' . ( ! empty( $_snap_settings['kb_only_mode'] ) ? 'FAQ/KB only' : 'AI-powered' ),
     'AI model       : ' . ( $_snap_settings['model'] ?? 'auto' ),
-    'API key set    : ' . ( ! empty( get_option( 'dskh_anthropic_key_enc' ) ) ? 'Yes' : 'No' ),
+    'AI provider    : ' . DSKH_AI::info()['label'],
+    'API key set    : ' . ( DSKH_Settings::ai_key_is_set() ? 'Yes' : 'No' ),
     'FAQ count      : ' . ( is_array( $_snap_faqs ) ? count( $_snap_faqs ) : 0 ),
     'KB sections    : ' . ( is_array( $_snap_sections ) ? count( $_snap_sections ) : 0 ),
     '-------------------------',
@@ -163,15 +164,15 @@ $_snapshot_text = implode( "\n", [
             <div class="slb-qa">
                 <div class="slb-q" onclick="slbFaqToggle(this)">What's the difference between AI-powered and FAQ-only mode?</div>
                 <div class="slb-a">
-                    <strong>AI-powered:</strong> Your chatbot uses Claude AI to read your knowledge base and answer visitor questions intelligently — it can handle variations in phrasing, summarize content, and follow the conversation context. Requires an Anthropic API key. Typical cost for a small business: $0.50–$3/month.<br><br>
+                    <strong>AI-powered:</strong> Your chatbot uses Claude, ChatGPT or Gemini to read your knowledge base and answer visitor questions intelligently — it can handle variations in phrasing, summarize content, and follow the conversation context. Requires an API key from the provider you choose. Typical cost for a small business: $0.50–$3/month.<br><br>
                     <strong>FAQ-only:</strong> Your chatbot matches visitor messages against your FAQ list using keyword search. No AI subscription needed. Best for predictable Q&amp;A where visitors ask questions with predictable phrasing.
                 </div>
             </div>
 
             <div class="slb-qa">
-                <div class="slb-q" onclick="slbFaqToggle(this)">Where do I get an Anthropic API key?</div>
+                <div class="slb-q" onclick="slbFaqToggle(this)">Where do I get an API key?</div>
                 <div class="slb-a">
-                    Go to <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>, create a free account, then navigate to <strong>Account Settings → API Keys → Create Key</strong>. Your key starts with <code>sk-ant-</code>. Enter it in <a href="<?php echo esc_url($security_url); ?>">Settings → Security → Anthropic API Key</a>. Keys are encrypted with AES-256-GCM — never stored in plain text.
+                    Create an account with the provider you want, then create an API key: <?php echo wp_kses( implode( ', ', array_map( fn( $p ) => '<a href="' . esc_url( $p['key_url'] ) . '" target="_blank" rel="noopener">' . esc_html( $p['label'] ) . '</a>', DSKH_AI::PROVIDERS ) ), [ 'a' => [ 'href' => [], 'target' => [], 'rel' => [] ] ] ); ?>. Enter it in <a href="<?php echo esc_url($security_url); ?>">Settings → Security</a>. Keys are encrypted with AES-256-GCM and never stored in plain text.
                 </div>
             </div>
 
@@ -225,9 +226,9 @@ $_snapshot_text = implode( "\n", [
             <div class="slb-sub-header">💰 Costs &amp; API Usage</div>
 
             <div class="slb-qa">
-                <div class="slb-q" onclick="slbFaqToggle(this)">How much does the Anthropic API cost?</div>
+                <div class="slb-q" onclick="slbFaqToggle(this)">How much does the AI cost?</div>
                 <div class="slb-a">
-                    The plugin defaults to Claude Haiku — the fastest, most affordable model. A typical small business with 50–200 chat sessions per month pays roughly <strong>$0.50–$3.00/month</strong> in API fees. Costs depend on how much content is in your knowledge base (larger = more tokens per request) and how many visitors use the chat. You can set a spending cap in <a href="<?php echo esc_url(admin_url('admin.php?page=dskh-hub&tab=usage')); ?>">Settings → Usage &amp; Limits</a>.
+                    The plugin defaults to your provider's fastest, most affordable model. A typical small business with 50–200 chat sessions per month pays roughly <strong>$0.50–$3.00/month</strong> in API fees. Costs depend on how much content is in your knowledge base (larger = more tokens per request) and how many visitors use the chat. You can set a spending cap in <a href="<?php echo esc_url(admin_url('admin.php?page=dskh-hub&tab=usage')); ?>">Settings → Usage &amp; Limits</a>.
                 </div>
             </div>
 
@@ -285,7 +286,7 @@ $_snapshot_text = implode( "\n", [
             <div class="slb-qa">
                 <div class="slb-q" onclick="slbFaqToggle(this)">What data is logged?</div>
                 <div class="slb-a">
-                    When reporting is enabled, the plugin logs anonymized conversation data: the number of messages, whether the session was answered or fell back to a human channel, and the page URL where the conversation happened. No visitor names, emails, IP addresses, or PII are stored. Data is retained for the number of days set in <strong>Log Retention</strong>.
+                    When reporting is enabled, the plugin logs anonymized conversation data: the number of messages, whether the session was answered or fell back to a human channel, and the page URL where the conversation happened. These logs hold no visitor names, emails or IP addresses. If you turn on Send to Our Team, contacts who fill in the form are saved separately under Captured Leads until you delete them. Data is retained for the number of days set in <strong>Log Retention</strong>.
                 </div>
             </div>
 
@@ -328,7 +329,7 @@ $_snapshot_text = implode( "\n", [
                 <thead><tr><th>Feature</th><th class="cf">Free</th><th class="cp">Pro</th></tr></thead>
                 <tbody>
                     <tr class="mg"><td colspan="3">Chatbot Widget</td></tr>
-                    <tr><td>AI-powered chat widget (Claude)</td><td>&#10003;</td><td>&#10003;</td></tr>
+                    <tr><td>AI-powered chat widget (Claude, ChatGPT or Gemini)</td><td>&#10003;</td><td>&#10003;</td></tr>
                     <tr><td>Floating action button (SMS, Email, FAQ, Chat)</td><td>&#10003;</td><td>&#10003;</td></tr>
                     <tr><td>Single brand colour (FAB button)</td><td>&#10003;</td><td>&#10003;</td></tr>
                     <tr><td>Full widget colour palette (header, bubbles, text)</td><td>&mdash;</td><td>&#10003;</td></tr>
@@ -338,7 +339,7 @@ $_snapshot_text = implode( "\n", [
                     <tr><td>Page exclusion list</td><td>&#10003;</td><td>&#10003;</td></tr>
                     <tr><td>Schedule-based availability (hours, days, months)</td><td>Toggle only</td><td>&#10003;</td></tr>
                     <tr class="mg"><td colspan="3">AI Model &amp; Behaviour</td></tr>
-                    <tr><td>AI model selection (Haiku / Sonnet / Opus)</td><td>Haiku only</td><td>&#10003;</td></tr>
+                    <tr><td>AI model selection (fast / higher quality / best)</td><td>Fast only</td><td>&#10003;</td></tr>
                     <tr><td>Configurable max response length</td><td>Fixed</td><td>&#10003;</td></tr>
                     <tr><td>Configurable conversation memory (turns)</td><td>Fixed</td><td>&#10003;</td></tr>
                     <tr class="mg"><td colspan="3">Knowledge Base &amp; Training</td></tr>
@@ -346,7 +347,7 @@ $_snapshot_text = implode( "\n", [
                     <tr><td>Add / delete / reorder custom sections</td><td>&mdash;</td><td>&#10003;</td></tr>
                     <tr><td>FAQ manager</td><td>&#10003;</td><td>&#10003;</td></tr>
                     <tr><td>Training readiness score</td><td>&#10003;</td><td>&#10003;</td></tr>
-                    <tr><td>AI-powered knowledge base review (Claude)</td><td>&#10003;</td><td>&#10003;</td></tr>
+                    <tr><td>AI-powered knowledge base review</td><td>&#10003;</td><td>&#10003;</td></tr>
                     <tr><td>API Payload Optimizer (token compression)</td><td>&mdash;</td><td>&#10003;</td></tr>
                     <tr><td>System prompt preview</td><td>&#10003;</td><td>&#10003;</td></tr>
                     <tr><td>Training data export &amp; import (JSON)</td><td>&#10003;</td><td>&#10003;</td></tr>
@@ -357,8 +358,9 @@ $_snapshot_text = implode( "\n", [
                     <tr><td>Graceful fallback message when limit reached</td><td>&#10003;</td><td>&#10003;</td></tr>
                     <tr><td>Per-session rate limiting</td><td>&mdash;</td><td>&#10003;</td></tr>
                     <tr class="mg"><td colspan="3">Lead Capture &amp; Escalation</td></tr>
-                    <tr><td>Lead capture form</td><td>&mdash;</td><td>&#10003;</td></tr>
-                    <tr><td>Live handoff to human agent (escalation)</td><td>&mdash;</td><td>&#10003;</td></tr>
+                    <tr><td>"Send this to our team" form, saved contacts and email</td><td>&#10003;</td><td>&#10003;</td></tr>
+                    <tr><td>Pre-chat lead capture form</td><td>&mdash;</td><td>&#10003;</td></tr>
+                    <tr><td>"Open our app" button, webhook and Google Sheets for requests</td><td>&mdash;</td><td>&#10003;</td></tr>
                     <tr class="mg"><td colspan="3">Security</td></tr>
                     <tr><td>Google reCAPTCHA v3 bot protection</td><td>&mdash;</td><td>&#10003;</td></tr>
                     <tr><td>API key via wp-config.php</td><td>&#10003;</td><td>&#10003;</td></tr>

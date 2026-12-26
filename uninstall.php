@@ -10,6 +10,16 @@
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
+// Free and Pro share the same tables and options, so keep the data while another copy of DeskHub is installed.
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
+foreach ( array_keys( get_plugins() ) as $dskh_file ) {
+    if ( $dskh_file !== WP_UNINSTALL_PLUGIN
+        && in_array( basename( $dskh_file ), [ 'slb-deskhub.php', 'slb-deskhub-pro.php' ], true )
+        && file_exists( WP_PLUGIN_DIR . '/' . $dskh_file ) ) { // get_plugins() is cached, so confirm it wasn't just deleted
+        return;
+    }
+}
+
 global $wpdb;
 
 // ── Remove custom roles ────────────────────────────────────────────────────
@@ -18,6 +28,7 @@ remove_role( 'lead' );
 // ── Drop custom tables ─────────────────────────────────────────────────────
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}dskh_logs" );   // phpcs:ignore
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}dskh_leads" );  // phpcs:ignore
+$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}dskh_live_docs" );  // phpcs:ignore
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}slb_frontdesk_logs" );   // phpcs:ignore -- v2.5-v2.9 legacy table
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}slb_chatbot_logs" );     // phpcs:ignore -- v2.0-v2.4 legacy table
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}lf_chatbot_logs" );      // phpcs:ignore -- v1.x legacy table
@@ -30,6 +41,14 @@ $options = [
     'dskh_faqs',
     'dskh_api_trim',
     'dskh_anthropic_key_enc',
+    'dskh_openai_key_enc',
+    'dskh_gemini_key_enc',
+    'dskh_webhook_secret_enc',
+    'dskh_last_lead_sync_ids',
+    'dskh_license_status',
+    'dskh_license_check_fails',
+    'dskh_model_catalogs',
+    'external_updates-slb-deskhub-pro',
     'dskh_sheets_json_enc',
     'dskh_migration_version',
     'dskh_onboarded',
@@ -46,6 +65,11 @@ $options = [
     'dskh_license_key',
     'dskh_contact_submissions',
     'dskh_last_unans_sync_id',
+    'dskh_db_version',
+    'dskh_model_catalog',
+    'dskh_live_content',
+    'dskh_live_refreshed',
+    'dskh_question_insights',
 
     // v2.5–v2.9 legacy keys (clean up if migration never ran)
     'slb_frontdesk_settings',
@@ -114,6 +138,11 @@ foreach ( $options as $option ) {
 
 // ── Clear scheduled cron hooks ─────────────────────────────────────────────
 $cron_hooks = [
+    'dskh_model_refresh_cron',
+    'dskh_live_refresh_cron',
+    'dskh_lead_digest_cron',
+    'dskh_license_check',
+    'puc_cron_check_updates-slb-deskhub-pro',
     'dskh_report_cron',
     'dskh_sheets_cron',
     'dskh_retention_cron',
@@ -140,6 +169,8 @@ $cron_hooks = [
 foreach ( $cron_hooks as $hook ) {
     wp_clear_scheduled_hook( $hook );
 }
+
+wp_unschedule_hook( 'dskh_webhook_retry' );
 
 // ── Delete any remaining transients ───────────────────────────────────────
 delete_transient( 'dskh_import_pending' );
